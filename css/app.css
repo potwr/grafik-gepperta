@@ -65,6 +65,11 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 16px 24px; }
 /* nagłówki widoków */
 .bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .bar h2 { margin: 0; font-size: 1.35rem; flex: 1; min-width: 8ch; text-align: center; }
+.bar-month { justify-content: space-between; }
+.bar-nav { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.bar-nav h2 { flex: 1; text-align: center; white-space: nowrap; }
+.bar-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+@media (min-width: 900px) { .bar-nav { flex: none; } .bar-nav h2 { flex: none; min-width: 12ch; } }
 .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 14px; min-height: 44px; font-weight: 600; }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 .btn.danger { color: var(--danger); }
@@ -108,7 +113,8 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 16px 24px; }
   .days.cal .day:first-of-type { grid-column-start: var(--start); }
   .days.cal .day { padding: 6px; }
   .days.cal .dow { display: none; }
-  .days.cal .hol { font-size: .6rem; line-height: 1.1; }
+  .days.cal .hol { font-size: .6rem; line-height: 1.1; flex: 1 1 100%; margin-left: 0; text-align: left; }
+  .days.cal .day-head { flex-wrap: wrap; row-gap: 2px; }
   .days.cal .day-head { gap: 4px; }
   .days.cal .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
   .days.cal .grid > div:not(.cell) { display: none; }
