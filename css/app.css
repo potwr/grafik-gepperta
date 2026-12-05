@@ -142,7 +142,11 @@ tr.clickable:hover td { background: var(--surface-2); }
 .kpi span { color: var(--muted); font-size: .8rem; }
 
 /* formularze */
-.form { display: grid; gap: 12px; max-width: 520px; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 520px; }
+.form > *, .cardx > *, .inline > * { min-width: 0; }
+.inline > input:not([type=checkbox]), .inline > select { width: auto; flex: 1 1 90px; }
+.inline label.f { flex: 1 1 110px; }
+.cardx .inline { flex-wrap: wrap; }
 label.f { display: grid; gap: 4px; font-weight: 600; font-size: .9rem; }
 input, select, textarea { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%; }
 input[type=color] { padding: 2px; min-height: 40px; }

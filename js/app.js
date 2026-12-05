@@ -415,10 +415,10 @@ function editDoctor(d) {
         await api.addAdjustment({ doctor_id: d.id, year: +x.get('y'), month: null, morning: +x.get('m') || 0, afternoon: +x.get('a') || 0, note: x.get('n') });
         editDoctor(d);
       }); } },
-        h('input', { name: 'y', type: 'number', value: now.getFullYear(), style: { width: '90px' }, 'aria-label': 'Rok' }),
-        h('input', { name: 'm', type: 'number', placeholder: 'rano', style: { width: '80px' }, 'aria-label': 'Rano' }),
-        h('input', { name: 'a', type: 'number', placeholder: 'pop.', style: { width: '80px' }, 'aria-label': 'Popołudnie' }),
-        h('input', { name: 'n', placeholder: 'notatka', style: { flex: 1, minWidth: '100px' } }),
+        h('input', { name: 'y', type: 'number', value: now.getFullYear(), style: { flex: '1 1 80px' }, 'aria-label': 'Rok' }),
+        h('input', { name: 'm', type: 'number', placeholder: 'rano', style: { flex: '1 1 70px' }, 'aria-label': 'Rano' }),
+        h('input', { name: 'a', type: 'number', placeholder: 'pop.', style: { flex: '1 1 70px' }, 'aria-label': 'Popołudnie' }),
+        h('input', { name: 'n', placeholder: 'notatka', style: { flex: '2 1 140px' } }),
         h('button', { class: 'btn small', type: 'submit' }, 'Dodaj'))),
     h('button', { class: 'btn', type: 'button', onclick: openDoctors }, '‹ Wstecz'));
 }
