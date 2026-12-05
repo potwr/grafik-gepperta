@@ -298,9 +298,9 @@ async function viewYear() {
         h('h2', null, String(year)),
         h('button', { class: 'btn', type: 'button', onclick: () => { state.year++; render(); }, 'aria-label': 'Następny rok' }, '›')),
       yearPicker(docId)),
-    h('p', { class: 'muted ylegend' }, docId
-      ? 'R = rano, P = popołudnie, cyfra = gabinet. Inne napisy to status (staż, urlop…).'
-      : 'Górny rząd: zmiana rano, dolny: popołudnie. Kolejność to gabinety 1, 2, 3; przerywana ramka = wolne miejsce.'),
+    docId
+      ? h('p', { class: 'muted ylegend' }, 'R = rano, P = popołudnie, cyfra = gabinet. Inne napisy to status (staż, urlop…).')
+      : h('p', { class: 'muted ylegend' }, 'Górny rząd — zmiana poranna, dolny rząd — zmiana popołudniowa.', h('br'), 'Od lewej: gabinet 1, gabinet 2, gabinet 3.'),
     h('div', { class: 'ymonths' }, months));
   // bieżący rok: ustaw widok na aktualnym miesiącu, z kawałkiem poprzedniego nad nim (żeby było widać, że "coś jest wyżej")
   requestAnimationFrame(() => {
