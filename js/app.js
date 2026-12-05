@@ -168,6 +168,12 @@ async function viewYear() {
       ? 'R = rano, P = popołudnie, cyfra = gabinet. Inne napisy to status (staż, urlop…).'
       : 'Górny rząd: zmiana rano, dolny: popołudnie. Kolejność to gabinety 1, 2, 3; przerywana ramka = wolne miejsce.'),
     h('div', { class: 'ymonths' }, months));
+  // bieżący rok: ustaw widok na aktualnym miesiącu, z kawałkiem poprzedniego nad nim (żeby było widać, że "coś jest wyżej")
+  requestAnimationFrame(() => {
+    const cur = year === now.getFullYear() ? $view.querySelectorAll('.ymonth')[now.getMonth()] : null;
+    const peek = 72, topbar = document.querySelector('.topbar').offsetHeight;
+    window.scrollTo(0, cur ? Math.max(0, cur.getBoundingClientRect().top + window.scrollY - topbar - peek) : 0);
+  });
 }
 
 /* ---------- szczegóły dnia ---------- */
