@@ -3,6 +3,7 @@ export const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'c
 export const DOW_SHORT = ['Nd', 'Pn', 'Wt', 'Śr', 'Czw', 'Pt', 'Sb'];
 export const DOW_LONG = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 export const SLOTS = [['morning', 'Rano'], ['afternoon', 'Popołudnie']];
+export const INTERNSHIP_DEPTS = ['Chirurgia', 'Dermatologia', 'Diabetologia', 'Geriatria', 'Interna', 'Kardiologia', 'Medycyna paliatywna', 'Neonatologia', 'Otorynolaryngologia', 'Pediatria', 'Psychiatria', 'SOR'];
 export const ABSENCE_TYPES = ['Staż', 'Kurs', 'Urlop', 'ZUS ZLA', 'Odbiór dnia wolnego', 'Blokada', 'Inne'];
 
 const p2 = n => String(n).padStart(2, '0');

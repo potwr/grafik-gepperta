@@ -1,6 +1,6 @@
 import * as api from './api.js';
 import { db, dayShifts, dayAbsences, dayNotes, whereIs, substituteFor, countShifts } from './api.js';
-import { h, toast, store, MONTHS, DOW_SHORT, SLOTS, ABSENCE_TYPES, iso, isoOf, parseIso, daysInMonth,
+import { h, toast, store, MONTHS, DOW_SHORT, SLOTS, ABSENCE_TYPES, INTERNSHIP_DEPTS, iso, isoOf, parseIso, daysInMonth,
   todayIso, isWeekend, addDays, longDate, shortDate } from './util.js';
 
 const now = new Date();
@@ -446,23 +446,62 @@ async function viewSummary() {
     detail && h('div', { style: { height: '12px' } }), detail);
 }
 
+/* własna lista wyboru do formularzy: wartość trafia do ukrytego inputu (FormData) */
+function fieldPicker({ name, label, options, value = '', placeholder = 'wybierz…', onchange }) {
+  const input = h('input', { type: 'hidden', name, value });
+  const face = o => [o.doc ? tag(o.doc) : null, h('span', { class: 'pk-name' }, o.label)].filter(Boolean);
+  const btn = h('button', { type: 'button', class: 'pk-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' });
+  const list = h('div', { class: 'pk-list', role: 'listbox', hidden: true });
+  const root = h('div', { class: 'pk pk-form' }, input, btn, list);
+  const draw = () => {
+    const cur = options.find(o => o.value === input.value);
+    btn.replaceChildren(...(cur ? face(cur) : [h('span', { class: 'pk-name pk-ph' }, placeholder)]), h('span', { class: 'pk-chev', 'aria-hidden': 'true' }, '▾'));
+    list.replaceChildren(...options.map(o => h('button', { type: 'button', role: 'option', class: 'pk-opt', 'aria-selected': String(o.value === input.value),
+      onclick: () => { input.value = o.value; close(); draw(); onchange?.(o.value); } }, face(o))));
+  };
+  const away = e => { if (!root.contains(e.target)) close(); };
+  const close = () => { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', away, true); };
+  btn.onclick = () => {
+    if (!list.hidden) return close();
+    list.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', away, true);
+    list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  };
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); btn.focus(); } });
+  draw();
+  return h('div', { class: 'f' }, h('span', null, label), root);
+}
+
+/* Typ + (dla stażu) lista dziedzin; dziedzina trafia na początek notatki */
+function typeAndDept(typeOpts, { extra = [], label = 'Czego dotyczy' } = {}) {
+  const opt = t => ({ value: t, label: t });
+  const deptField = fieldPicker({ name: 'dept', label: 'Staż – dziedzina', value: '',
+    options: [{ value: '', label: '(bez wskazania)' }, ...INTERNSHIP_DEPTS.map(opt)] });
+  const sync = v => { deptField.hidden = v !== 'Staż'; if (deptField.hidden) deptField.querySelector('input').value = ''; };
+  const typeField = fieldPicker({ name: 'type', label, value: typeOpts[0],
+    options: [...typeOpts.map(opt), ...extra], onchange: sync });
+  sync(typeOpts[0]);
+  return [typeField, deptField];
+}
+const withDept = (f, max) => [f.get('dept'), (f.get('note') || '').trim()].filter(Boolean).join(' · ').slice(0, max);
+
 /* ---------- wnioski ---------- */
 async function viewRequests() {
   const types = ABSENCE_TYPES;
   const code = store.get('teamCode') || '';
   const form = h('form', { class: 'form cardx', onsubmit: e => { e.preventDefault(); guard(async () => {
     const f = new FormData(e.target), doctorId = Number(f.get('doctor'));
-    await api.submitRequest({ code: f.get('code').trim(), doctorId, type: f.get('type'), from: f.get('from'), to: f.get('to') || f.get('from'), note: f.get('note') });
-    store.set('teamCode', f.get('code').trim()); e.target.reset(); toast('Wniosek wysłany. Admin go rozpatrzy.');
-    if (state.admin) render();
+    if (!doctorId) throw new Error('Wybierz, kim jesteś.');
+    await api.submitRequest({ code: f.get('code').trim(), doctorId, type: f.get('type'), from: f.get('from'), to: f.get('to'), note: withDept(f, 500) });
+    store.set('teamCode', f.get('code').trim()); toast('Wniosek wysłany. Admin go rozpatrzy.'); render();
   }); } },
     h('h3', null, 'Nowy wniosek grafikowy'),
-    h('label', { class: 'f' }, 'Kim jesteś', h('select', { name: 'doctor', required: true },
-      h('option', { value: '' }, 'wybierz…'), activeDoctors().map(d => h('option', { value: d.id, selected: d.id === state.me }, `${d.initials} · ${d.name}`)))),
-    h('label', { class: 'f' }, 'Czego dotyczy', h('select', { name: 'type', required: true }, types.map(t => h('option', { value: t }, t)))),
+    fieldPicker({ name: 'doctor', label: 'Kim jesteś', value: state.me ? String(state.me) : '',
+      options: activeDoctors().map(d => ({ value: String(d.id), label: d.name, doc: d })) }),
+    ...typeAndDept(types),
     h('div', { class: 'inline' },
       h('label', { class: 'f', style: { flex: 1 } }, 'Od', h('input', { type: 'date', name: 'from', required: true })),
-      h('label', { class: 'f', style: { flex: 1 } }, 'Do (opcjonalnie)', h('input', { type: 'date', name: 'to' }))),
+      h('label', { class: 'f', style: { flex: 1 } }, 'Do', h('input', { type: 'date', name: 'to', required: true }))),
     h('label', { class: 'f' }, 'Uwagi', h('textarea', { name: 'note', rows: 3, maxlength: 500, placeholder: 'np. staż w szpitalu X, kurs, ważna sprawa…' })),
     h('label', { class: 'f' }, 'Kod zespołu', h('input', { name: 'code', type: 'text', value: code, required: true, autocomplete: 'off', placeholder: 'dostaniesz go od administratora' })),
     h('button', { class: 'btn primary', type: 'submit' }, 'Wyślij wniosek'));
@@ -572,16 +611,17 @@ function openRange() {
     h('form', { class: 'form', onsubmit: e => { e.preventDefault(); guard(async () => {
       const x = new FormData(e.target), from = x.get('from'), to = x.get('to') || from, type = x.get('type');
       const dates = await workdaysBetween(from, to);
+      if (!Number(x.get('doctor'))) throw new Error('Wybierz lekarza.');
       if (!confirm(`${type === '__clear' ? 'Wyczyścić status' : `Wpisać "${type}"`} w ${dates.length} dni roboczych?`)) return;
-      await api.setAbsences(Number(x.get('doctor')), dates, type === '__clear' ? null : type, x.get('note') || null);
+      await api.setAbsences(Number(x.get('doctor')), dates, type === '__clear' ? null : type, (type === '__clear' ? '' : withDept(x, 100)) || null);
       toast('Zapisano'); render(); $sheet.close();
     }); } },
-      h('label', { class: 'f' }, 'Lekarz', h('select', { name: 'doctor', required: true }, activeDoctors().map(d => h('option', { value: d.id }, `${d.initials} · ${d.name}`)))),
-      h('label', { class: 'f' }, 'Status', h('select', { name: 'type' }, ABSENCE_TYPES.map(t => h('option', { value: t }, t)), h('option', { value: '__clear' }, '(usuń status)'))),
+      fieldPicker({ name: 'doctor', label: 'Lekarz', options: activeDoctors().map(d => ({ value: String(d.id), label: d.name, doc: d })) }),
+      ...typeAndDept(ABSENCE_TYPES, { extra: [{ value: '__clear', label: '(usuń status)' }], label: 'Status' }),
       h('div', { class: 'inline' },
         h('label', { class: 'f', style: { flex: 1 } }, 'Od', h('input', { type: 'date', name: 'from', required: true })),
         h('label', { class: 'f', style: { flex: 1 } }, 'Do', h('input', { type: 'date', name: 'to' }))),
-      h('label', { class: 'f' }, 'Notatka (np. miejsce stażu)', h('input', { name: 'note', maxlength: 100 })),
+      h('label', { class: 'f' }, 'Notatka (opcjonalnie)', h('input', { name: 'note', maxlength: 100 })),
       h('p', { class: 'muted' }, 'Weekendy i święta są pomijane.'),
       h('button', { class: 'btn primary', type: 'submit' }, 'Zapisz')),
     h('button', { class: 'btn', type: 'button', onclick: openAdmin }, '‹ Wstecz'));
