@@ -105,6 +105,24 @@ export async function copyDay(src, targets, { move = false } = {}) {
   }
 }
 
+/**
+ * Zamiana zmianami: lekarz A oddaje komórkę (dateA, slotA), lekarz B komórkę (dateB, slotB).
+ * Gabinety zostają na swoich miejscach, zmieniają się tylko osoby. Stan bazy czytamy na świeżo
+ * (grafik mógł się zmienić od złożenia wniosku), a oba wpisy zapisujemy jednym zapytaniem, czyli atomowo.
+ */
+export async function swapShifts(a, b) {
+  const find = async ({ doctorId, date, slot }) => {
+    const { data, error } = await sb.from('shifts').select('room, doctor_id').eq('date', date).eq('slot', slot).eq('doctor_id', doctorId);
+    if (error) throw error;
+    return data[0] ? { date, slot, room: data[0].room } : null;
+  };
+  const [ca, cb] = await Promise.all([find(a), find(b)]);
+  if (!ca || !cb) throw new Error('Grafik zmienił się od czasu złożenia wniosku. Zamiana nie jest już możliwa.');
+  check(await sb.from('shifts').upsert([{ ...ca, doctor_id: b.doctorId }, { ...cb, doctor_id: a.doctorId }], { onConflict: 'date,slot,room' }));
+  putShift(ca.date, ca.slot, ca.room, b.doctorId);
+  putShift(cb.date, cb.slot, cb.room, a.doctorId);
+}
+
 export async function setAbsences(doctorId, dates, type, note = null) {
   if (!dates.length) return;
   if (type == null) {
@@ -152,6 +170,10 @@ export async function deleteAdjustment(id) {
 /* ---- wnioski ---- */
 export async function submitRequest({ code, doctorId, type, from, to, note }) {
   check(await sb.rpc('submit_request', { p_code: code, p_doctor: doctorId, p_type: type, p_from: from, p_to: to, p_note: note || '' }));
+}
+export async function submitSwapRequest({ code, doctorId, withId, give, take, note }) {
+  check(await sb.rpc('submit_swap_request', { p_code: code, p_doctor: doctorId, p_with: withId,
+    p_give_date: give.date, p_give_slot: give.slot, p_take_date: take.date, p_take_slot: take.slot, p_note: note || '' }));
 }
 export async function listRequests() {
   const { data, error } = await sb.from('requests').select('*').order('created_at', { ascending: false }).limit(200);

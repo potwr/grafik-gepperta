@@ -7,7 +7,7 @@ const now = new Date();
 const state = {
   me: Number(store.get('me')) || null,
   year: now.getFullYear(), month: now.getMonth() + 1,
-  onlyMine: false, yearDoctor: 'all', admin: false, summaryYear: now.getFullYear(), summaryDoctor: null, pending: 0,
+  onlyMine: false, yearDoctor: 'all', admin: false, summaryYear: now.getFullYear(), summaryDoctor: null, pending: 0, reqMode: 'status',
 };
 const $view = document.getElementById('view');
 const $sheet = document.getElementById('sheet');
@@ -526,11 +526,15 @@ function typeAndDept(typeOpts, { extra = [], label = 'Czego dotyczy' } = {}) {
   sync(typeOpts[0]);
   return [typeField, deptField];
 }
-const withDept = (f, max) => [f.get('dept'), (f.get('note') || '').trim()].filter(Boolean).join(' · ').slice(0, max);
+const withDept = (f, max) => [f.get('dept'), (f.get('note') || '').trim()].filter(Boolean).join(' | ').slice(0, max);
 
 /* ---------- wnioski ---------- */
 async function viewRequests() {
   const types = ABSENCE_TYPES;
+  if (!state.admin) { // zamiana wybiera spośród przyszłych zmian, więc potrzebne są wczytane lata
+    mount(loading());
+    await Promise.all([...new Set([todayIso(), addDays(todayIso(), SWAP_HORIZON)].map(d => +d.slice(0, 4)))].map(api.loadYear));
+  }
   const code = store.get('teamCode') || '';
   const form = h('form', { class: 'form cardx', onsubmit: e => { e.preventDefault(); guard(async () => {
     const f = new FormData(e.target), doctorId = Number(f.get('doctor'));
@@ -548,21 +552,125 @@ async function viewRequests() {
     h('label', { class: 'f' }, 'Uwagi', h('textarea', { name: 'note', rows: 3, maxlength: 500, placeholder: 'np. staż w szpitalu X, kurs, ważna sprawa…' })),
     h('label', { class: 'f' }, 'Kod zespołu', h('input', { name: 'code', type: 'text', value: code, required: true, autocomplete: 'off', placeholder: 'dostaniesz go od administratora' })),
     h('button', { class: 'btn primary', type: 'submit' }, 'Wyślij wniosek'));
-  mount(h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Wnioski')), form);
-  if (state.admin) {
-    const list = await api.listRequests();
-    state.pending = list.filter(r => r.status === 'pending').length; refreshBadge();
-    $view.append(h('h3', null, 'Skrzynka wniosków'), list.length
-      ? h('div', { class: 'list' }, list.map(requestRow))
-      : h('div', { class: 'empty' }, 'Brak wniosków.'));
+  if (!state.admin) {
+    const modes = [['status', 'Status / urlop'], ['swap', 'Zamiana zmianami']];
+    const body = h('div');
+    const show = m => { state.reqMode = m; body.replaceChildren(m === 'swap' ? swapForm(code) : form);
+      seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m))); };
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Rodzaj wniosku' },
+      modes.map(([m, label]) => h('button', { type: 'button', dataset: { mode: m }, onclick: () => show(m) }, label)));
+    mount(h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Wnioski')), seg, body);
+    show(state.reqMode);
+    return;
   }
+  // Administrator widzi tylko skrzynkę. Montujemy raz, po pobraniu danych (bez dopisywania po await,
+  // które przy równoległych renderach dawało zdublowaną zawartość).
+  const list = await api.listRequests();
+  await Promise.all([...new Set(list.filter(isSwap).flatMap(r => [r.give_date, r.take_date]).map(d => +d.slice(0, 4)))].map(api.loadYear));
+  state.pending = list.filter(r => r.status === 'pending').length; refreshBadge();
+  mount(h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Skrzynka')),
+    requestSection('Do rozpatrzenia', list.filter(r => r.status === 'pending'), 'Brak wniosków do rozpatrzenia.'),
+    list.some(r => r.status !== 'pending') && requestSection('Rozpatrzone', list.filter(r => r.status !== 'pending')));
+}
+
+/* ---------- zamiana zmianami ---------- */
+const SWAP_HORIZON = 180; // ile dni naprzód można wybrać zmianę do zamiany
+const isSwap = r => r.swap_doctor_id != null;
+const shortRoom = r => `Gab. ${r}`;
+const dowShort = date => DOW_SHORT[parseIso(date).getDay()].toLowerCase();
+/** Etykieta zmiany: „pn 14 gru · Rano · Gab. 2”. */
+const shiftLabel = (date, slot, room) => `${dowShort(date)} ${shortDate(date)} · ${SLOT_LABEL[slot]}${room ? ` · ${shortRoom(room)}` : ''}`;
+/** Przyszłe zmiany lekarza (od jutra), do wyboru w formularzu. */
+function upcomingShifts(docId) {
+  const out = [];
+  for (let k = 1; k <= SWAP_HORIZON; k++) {
+    const date = addDays(todayIso(), k);
+    for (const s of whereIs(docId, date).shifts) out.push({ date, slot: s.slot, room: s.room });
+  }
+  return out;
+}
+const shiftKey = s => `${s.date}|${s.slot}`;
+const parseShiftKey = v => { const [date, slot] = v.split('|'); return { date, slot }; };
+
+function swapForm(code) {
+  const mine = state.me ? String(state.me) : '';
+  const summary = h('div', { class: 'swap-sum', 'aria-live': 'polite' });
+  const slots = { me: h('div'), other: h('div') };
+  let meId = mine, otherId = '', give = '', take = '';
+  const doctorOpt = d => ({ value: String(d.id), label: d.name, doc: d });
+  const shiftField = (which, name, label, docId, onpick) => {
+    const doc = db.byId.get(Number(docId)), opts = docId ? upcomingShifts(Number(docId)) : [];
+    slots[which].replaceChildren(fieldPicker({ name, label, value: '',
+      placeholder: !docId ? 'najpierw wybierz lekarza' : opts.length ? 'wybierz zmianę…' : 'brak nadchodzących zmian',
+      options: opts.map(o => ({ value: shiftKey(o), label: shiftLabel(o.date, o.slot, o.room), doc })), onchange: onpick }));
+  };
+  const redraw = () => {
+    const a = db.byId.get(Number(meId)), b = db.byId.get(Number(otherId));
+    if (!a || !b || !give || !take) { summary.replaceChildren(); summary.hidden = true; return; }
+    const g = parseShiftKey(give), t = parseShiftKey(take);
+    const line = (from, to, s) => h('div', { class: 'swap-line' }, tag(to), h('span', { class: 'swap-what' }, 'przejmuje: ',
+      shiftLabel(s.date, s.slot, whereIs(from.id, s.date).shifts.find(x => x.slot === s.slot)?.room)));
+    summary.hidden = false;
+    summary.replaceChildren(h('b', null, 'Po zamianie'), line(a, b, g), line(b, a, t));
+  };
+  const setMe = v => { meId = v; give = ''; shiftField('me', 'give', 'Twoja zmiana (oddajesz)', v, x => { give = x; redraw(); }); redraw(); };
+  const setOther = v => { otherId = v; take = ''; shiftField('other', 'take', 'Zmiana tej osoby (przejmujesz)', v, x => { take = x; redraw(); }); redraw(); };
+  const others = () => activeDoctors().filter(d => String(d.id) !== meId);
+  const otherPicker = h('div');
+  const drawOther = () => {
+    if (String(otherId) === meId) otherId = '';
+    otherPicker.replaceChildren(fieldPicker({ name: 'with', label: 'Zamieniasz się z', value: otherId, options: others().map(doctorOpt), onchange: setOther }));
+    if (!otherId) setOther('');
+  };
+  summary.hidden = true;
+  const meField = fieldPicker({ name: 'doctor', label: 'Kim jesteś', value: mine, options: activeDoctors().map(doctorOpt), onchange: v => { setMe(v); drawOther(); } });
+  setMe(mine); drawOther();
+  return h('form', { class: 'form cardx', onsubmit: e => { e.preventDefault(); guard(async () => {
+    const f = new FormData(e.target), doctorId = Number(f.get('doctor')), withId = Number(f.get('with'));
+    if (!doctorId) throw new Error('Wybierz, kim jesteś.');
+    if (!withId) throw new Error('Wybierz osobę, z którą się zamieniasz.');
+    if (!f.get('give') || !f.get('take')) throw new Error('Wybierz obie zmiany do zamiany.');
+    if (f.get('agreed') !== 'on') throw new Error('Potwierdź, że zamiana jest uzgodniona z drugą osobą.');
+    await api.submitSwapRequest({ code: f.get('code').trim(), doctorId, withId, give: parseShiftKey(f.get('give')), take: parseShiftKey(f.get('take')), note: (f.get('note') || '').trim() });
+    store.set('teamCode', f.get('code').trim()); toast('Wniosek o zamianę wysłany. Admin go rozpatrzy.'); render();
+  }); } },
+    h('h3', null, 'Zamiana zmianami'),
+    h('p', { class: 'muted' }, 'Dwie osoby wymieniają się swoimi zmianami. Gabinety zostają na swoich miejscach, zmieniają się tylko osoby.'),
+    meField, otherPicker, slots.me, slots.other, summary,
+    h('label', { class: 'inline' }, h('input', { type: 'checkbox', name: 'agreed' }), 'Zamiana jest uzgodniona z drugą osobą'),
+    h('label', { class: 'f' }, 'Uwagi (opcjonalnie)', h('textarea', { name: 'note', rows: 2, maxlength: 500, placeholder: 'np. powód zamiany' })),
+    h('label', { class: 'f' }, 'Kod zespołu', h('input', { name: 'code', type: 'text', value: code, required: true, autocomplete: 'off', placeholder: 'dostaniesz go od administratora' })),
+    h('button', { class: 'btn primary', type: 'submit' }, 'Wyślij wniosek o zamianę'));
+}
+
+/** Skrzynka admina: wiersz zamiany z dwiema zmianami; wykrywa, że grafik zmienił się po złożeniu wniosku. */
+function swapDetails(r) {
+  const a = db.byId.get(r.doctor_id), b = db.byId.get(r.swap_doctor_id);
+  const side = (who, date, slot) => {
+    const found = whereIs(who.id, date).shifts.find(s => s.slot === slot);
+    return h('div', { class: 'swap-line' }, tag(who), h('span', { class: 'swap-what' }, 'oddaje: ', shiftLabel(date, slot, found?.room)),
+      r.status === 'pending' && !found && h('span', { class: 'swap-stale' }, 'już nie w grafiku'));
+  };
+  return [side(a, r.give_date, r.give_slot), side(b, r.take_date, r.take_slot)];
+}
+
+function requestSection(title, items, emptyText) {
+  return h('section', { class: 'req-sec' },
+    h('h3', null, title, items.length ? h('span', { class: 'muted' }, ` (${items.length})`) : null),
+    items.length ? h('div', { class: 'list' }, items.map(requestRow)) : h('div', { class: 'empty' }, emptyText));
 }
 
 function requestRow(r) {
   const d = db.byId.get(r.doctor_id), pending = r.status === 'pending';
-  const range = r.date_from === r.date_to ? shortDate(r.date_from) : `${shortDate(r.date_from)} – ${shortDate(r.date_to)}`;
-  return h('div', { class: 'row', style: { flexWrap: 'wrap' } },
-    d ? tag(d) : '?', h('div', { class: 'what' }, h('b', null, `${r.type} · ${range}`), r.note && h('div', { class: 'muted' }, r.note),
+  const yr = iso => iso.slice(0, 4);
+  const range = r.date_from === r.date_to ? `${shortDate(r.date_from)} ${yr(r.date_from)}`
+    : yr(r.date_from) === yr(r.date_to) ? `${shortDate(r.date_from)} – ${shortDate(r.date_to)} ${yr(r.date_to)}`
+    : `${shortDate(r.date_from)} ${yr(r.date_from)} – ${shortDate(r.date_to)} ${yr(r.date_to)}`;
+  const swap = isSwap(r) && db.byId.has(r.swap_doctor_id);
+  return h('div', { class: 'row req' + (swap ? ' swap' : ''), style: { flexWrap: 'wrap' } },
+    d ? tag(d, { class: 'tag req-av' }) : '?', h('div', { class: 'what' },
+      swap ? [h('b', null, 'Zamiana zmian'), h('div', { class: 'swap-box' }, swapDetails(r))] : h('b', null, r.type, h('span', { class: 'sep' }, ' | '), range),
+      r.note && h('div', { class: 'muted' }, r.note.replace(' · ', ' | ')),
       !pending && h('div', { class: 'muted' }, r.status === 'approved' ? 'zatwierdzony' : 'odrzucony')),
     pending && h('div', { class: 'inline' },
       h('button', { class: 'btn small primary', type: 'button', onclick: () => guard(() => approveRequest(r)) }, 'Zatwierdź'),
@@ -575,7 +683,28 @@ async function workdaysBetween(from, to) {
   for (let d = from; d <= to; d = addDays(d, 1)) if (!isWeekend(d) && !dayNotes(d).holiday) out.push(d);
   return out;
 }
+/** Zatwierdzenie zamiany: ostrzeżenia o konfliktach, potem zamiana obu wpisów w jednym zapytaniu. */
+async function approveSwap(r) {
+  await loadYearsOf(r.give_date, r.take_date);
+  const a = db.byId.get(r.doctor_id), b = db.byId.get(r.swap_doctor_id), warns = [];
+  const has = (id, date, slot) => whereIs(id, date).shifts.some(s => s.slot === slot);
+  if (!has(a.id, r.give_date, r.give_slot) || !has(b.id, r.take_date, r.take_slot))
+    throw new Error('Grafik zmienił się od czasu złożenia wniosku. Zamiana nie jest już możliwa, odrzuć wniosek.');
+  // po zamianie: b pracuje w dniu give_date, a w dniu take_date
+  const check = (who, date, slot) => {
+    const w = whereIs(who.id, date);
+    if (w.absence) warns.push(`${who.name}: ${shortDate(date)} ma status „${w.absence.type}”.`);
+    if (w.shifts.some(s => s.slot === slot)) warns.push(`${who.name}: ${shortDate(date)} ma już zmianę „${SLOT_LABEL[slot]}”.`);
+  };
+  check(b, r.give_date, r.give_slot); check(a, r.take_date, r.take_slot);
+  [r.give_date, r.take_date].forEach(d => { if (isWeekend(d) || dayNotes(d).holiday) warns.push(`${shortDate(d)} to weekend lub święto.`); });
+  const msg = [`${a.name} przejmuje: ${shiftLabel(r.take_date, r.take_slot)}`, `${b.name} przejmuje: ${shiftLabel(r.give_date, r.give_slot)}`, ...warns];
+  if (!await confirmBox(msg.join('\n\n'), { title: 'Zatwierdzić zamianę?', ok: 'Zamień' })) return;
+  await api.swapShifts({ doctorId: a.id, date: r.give_date, slot: r.give_slot }, { doctorId: b.id, date: r.take_date, slot: r.take_slot });
+  await api.setRequestStatus(r.id, 'approved'); toast('Zatwierdzono i zamieniono w grafiku'); render();
+}
 async function approveRequest(r) {
+  if (isSwap(r)) return approveSwap(r);
   const dates = await workdaysBetween(r.date_from, r.date_to);
   if (!await confirmBox(`Wpisać "${r.type}" w ${dates.length} dni roboczych (bez weekendów i świąt)?`, { title: 'Zatwierdzić wniosek?', ok: 'Zatwierdź' })) return;
   await api.setAbsences(r.doctor_id, dates, r.type, r.note || null);
@@ -690,6 +819,7 @@ async function render() {
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === route));
   document.getElementById('view').dataset.route = route;
   document.getElementById('adminBtn').classList.toggle('on', state.admin);
+  document.querySelector('.tabs a[data-tab="requests"] span').textContent = state.admin ? 'Skrzynka' : 'Wnioski';
   await guard(async () => {
     if (route === 'month') await viewMonth();
     else if (route === 'me') await viewMe();

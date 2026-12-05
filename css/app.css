@@ -324,3 +324,25 @@ div.f { display: grid; gap: 4px; font-weight: 600; font-size: .9rem; }
 .s-y[aria-expanded="true"] .s-ym small { color: inherit; opacity: .85; }
 tfoot th { background: var(--surface-2); font-weight: 800; border-bottom: 0; }
 tfoot th:first-child { position: sticky; left: 0; text-align: left; }
+
+/* skrzynka wniosków: inicjały jako awatar lekarza */
+.row.req > .tag.req-av { align-self: flex-start; width: 3.4rem; height: 3.4rem; padding: 0; display: grid; place-items: center; border-radius: 12px; font-size: 1.15rem; }
+.row.req .sep { color: var(--muted); font-weight: 400; margin: 0 .15em; }
+.req-sec { margin-top: 18px; }
+.req-sec > h3 { margin: 0 0 8px; }
+.req-sec > h3 .muted { font-weight: 400; }
+
+/* wniosek o zamianę zmianami */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; max-width: 520px; background: var(--surface-2); border-radius: 12px; }
+.seg button { min-height: 44px; border: 0; border-radius: 9px; background: transparent; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow); }
+.swap-sum { display: grid; gap: 8px; padding: 12px; border-radius: 10px; background: var(--accent-soft); }
+.swap-sum[hidden] { display: none; }
+.swap-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.swap-arrow { color: var(--muted); font-weight: 700; }
+.swap-what { font-weight: 500; }
+.swap-box { display: grid; gap: 6px; margin-top: 6px; }
+.swap-stale { color: var(--warn); font-size: .85rem; font-weight: 700; }
+.row.req.swap > .what { flex: 1 1 0; min-width: 12rem; }
+.row.req.swap > .inline { flex: 1 0 100%; justify-content: flex-end; }
+.swap-box .swap-line .tag { flex: none; }
