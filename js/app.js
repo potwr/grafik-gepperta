@@ -16,6 +16,8 @@ const SLOT_LABEL = { morning: 'RANO', afternoon: 'POPOŁUDNIE' };
 /* ---------- drobne klocki ---------- */
 const tag = (doc, extra) => h('span', { class: 'tag', style: { background: doc.color_bg, color: doc.color_fg }, ...extra }, doc.initials);
 const activeDoctors = () => db.doctors.filter(d => d.active);
+/** Jak replaceChildren, ale pomija puste wartości (null/false), które inaczej stałyby się tekstem "null". */
+const mount = (...nodes) => $view.replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false));
 const loading = () => h('div', { class: 'loading' }, 'Ładowanie…');
 
 function sheet(title, ...body) {
@@ -86,13 +88,13 @@ function dayCard(date) {
 }
 
 async function viewMonth() {
-  $view.replaceChildren(loading());
+  mount(loading());
   await api.loadYear(state.year);
   const { year, month } = state, n = daysInMonth(year, month);
   const go = delta => { let m = state.month + delta, y = state.year; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } state.year = y; state.month = m; render(); };
   const dates = Array.from({ length: n }, (_, i) => iso(year, month, i + 1))
     .filter(d => !state.onlyMine || !state.me || whereIs(state.me, d).shifts.length || whereIs(state.me, d).absence);
-  $view.replaceChildren(
+  mount(
     !state.me && h('div', { class: 'banner' }, h('span', null, 'Wybierz, kim jesteś, aby widzieć podświetlone swoje zmiany.'),
       h('button', { class: 'btn small primary', type: 'button', onclick: openMePicker }, 'Wybieram')),
     h('div', { class: 'bar' },
@@ -133,7 +135,7 @@ function yearDay(date, docId) {
 }
 
 async function viewYear() {
-  $view.replaceChildren(loading());
+  mount(loading());
   const year = state.year;
   await api.loadYear(year);
   const docId = state.yearDoctor === 'all' ? null : Number(state.yearDoctor);
@@ -152,7 +154,7 @@ async function viewYear() {
       h('button', { class: 'ymh', type: 'button', onclick: () => { state.month = m; location.hash = '#/'; render(); } }, MONTHS[i]),
       h('div', { class: 'ygrid' }, WEEKDAYS.slice(0, cols).map(w => h('div', { class: 'ywd' }, w)), cells));
   });
-  $view.replaceChildren(
+  mount(
     h('div', { class: 'bar' },
       h('button', { class: 'btn', type: 'button', onclick: () => { state.year--; render(); }, 'aria-label': 'Poprzedni rok' }, '‹'),
       h('h2', null, String(year)),
@@ -227,8 +229,8 @@ function pickDoctor(date, slot, room) {
 /* ---------- mój grafik ---------- */
 async function viewMe() {
   const me = db.byId.get(state.me);
-  if (!me) { $view.replaceChildren(h('div', { class: 'empty' }, 'Wybierz, kim jesteś.', h('div', null, h('button', { class: 'btn primary', type: 'button', onclick: openMePicker }, 'Wybieram')))); return; }
-  $view.replaceChildren(loading());
+  if (!me) { mount(h('div', { class: 'empty' }, 'Wybierz, kim jesteś.', h('div', null, h('button', { class: 'btn primary', type: 'button', onclick: openMePicker }, 'Wybieram')))); return; }
+  mount(loading());
   await api.loadYear(state.year);
   const { year, month } = state, n = daysInMonth(year, month);
   const go = delta => { let m = state.month + delta, y = state.year; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } state.year = y; state.month = m; render(); };
@@ -248,7 +250,7 @@ async function viewMe() {
   // najbliższa zmiana
   const t = todayIso(); let next = null;
   for (let k = 0; k < 120 && !next; k++) { const dt = addDays(t, k); if (db.years.has(+dt.slice(0, 4)) && whereIs(me.id, dt).shifts.length) next = dt; }
-  $view.replaceChildren(
+  mount(
     h('div', { class: 'bar' },
       h('button', { class: 'btn', type: 'button', onclick: () => go(-1), 'aria-label': 'Poprzedni miesiąc' }, '‹'),
       h('h2', null, `${me.name}`, h('div', { class: 'muted', style: { fontSize: '.9rem', fontWeight: 500 } }, `${MONTHS[month - 1]} ${year}`)),
@@ -263,7 +265,7 @@ async function viewMe() {
 
 /* ---------- podsumowanie ---------- */
 async function viewSummary() {
-  $view.replaceChildren(loading());
+  mount(loading());
   const years = new Set([2026, 2027, now.getFullYear()]);
   await Promise.all([...years].map(api.loadYear));
   const counts = countShifts();
@@ -291,7 +293,7 @@ async function viewSummary() {
         h('tbody', null, MONTHS.map((mn, i) => { const v = per.get(y * 100 + i + 1) || { morning: 0, afternoon: 0 };
           return h('tr', null, h('td', null, mn), h('td', null, v.morning), h('td', null, v.afternoon), h('td', null, v.morning + v.afternoon)); })))));
   }
-  $view.replaceChildren(
+  mount(
     h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Podsumowanie zmian')),
     h('p', { class: 'muted' }, 'Program, wyrobione (łącznie z historią sprzed aplikacji), pozostało oraz dni do odbioru. Kliknij lekarza, aby zobaczyć miesiące.'),
     h('div', { class: 'table-wrap' }, h('table', null,
@@ -320,7 +322,7 @@ async function viewRequests() {
     h('label', { class: 'f' }, 'Uwagi', h('textarea', { name: 'note', rows: 3, maxlength: 500, placeholder: 'np. staż w szpitalu X, kurs, ważna sprawa…' })),
     h('label', { class: 'f' }, 'Kod zespołu', h('input', { name: 'code', type: 'text', value: code, required: true, autocomplete: 'off', placeholder: 'dostaniesz go od administratora' })),
     h('button', { class: 'btn primary', type: 'submit' }, 'Wyślij wniosek'));
-  $view.replaceChildren(h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Wnioski')), form);
+  mount(h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Wnioski')), form);
   if (state.admin) {
     const list = await api.listRequests();
     state.pending = list.filter(r => r.status === 'pending').length; refreshBadge();
@@ -470,7 +472,7 @@ async function render() {
 }
 
 async function init() {
-  $view.replaceChildren(loading());
+  mount(loading());
   document.getElementById('meBtn').addEventListener('click', openMePicker);
   document.getElementById('adminBtn').addEventListener('click', openAdmin);
   window.addEventListener('hashchange', render);
