@@ -105,8 +105,9 @@ export async function setNote(date, kind, text) {
 }
 
 export async function saveDoctor(doc) {
-  const { data, error } = doc.id
-    ? await sb.from('doctors').update(doc).eq('id', doc.id).select().single()
+  const { id, ...fields } = doc; // id jest "generated always": nie można go aktualizować
+  const { data, error } = id
+    ? await sb.from('doctors').update(fields).eq('id', id).select().single()
     : await sb.from('doctors').insert(doc).select().single();
   if (error) throw error;
   await loadBase();
