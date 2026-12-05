@@ -449,44 +449,43 @@ async function viewSummary() {
     const list = []; for (let y = first; y <= last; y++) list.push({ y, n: y - first + 1, ...(per.get(y) || { m: 0, a: 0 }) });
     return list;
   };
+  /* miesiące wybranego roku: przedłużenie karty lekarza pod paskiem lat */
+  const months = d => {
+    const per = counts.get(d.id) || new Map(), y = state.summaryYear;
+    let tm = 0, ta = 0;
+    const rows = MONTHS.map((mn, i) => { const v = per.get(y * 100 + i + 1) || { morning: 0, afternoon: 0 }; tm += v.morning; ta += v.afternoon;
+      return h('tr', null, h('td', null, mn), h('td', null, v.morning), h('td', null, v.afternoon), h('td', null, v.morning + v.afternoon)); });
+    return h('div', { class: 's-months', id: 'sumDetail' }, h('hr'), h('h3', null, `Zmiany w miesiącach ${y}`),
+      h('div', { class: 'table-wrap' }, h('table', null,
+        h('thead', null, h('tr', null, ['Miesiąc', 'Rano', 'Popołudnie', 'Razem'].map(t => h('th', null, t)))),
+        h('tbody', null, rows),
+        h('tfoot', null, h('tr', null, h('th', null, 'Razem'), h('th', null, tm), h('th', null, ta), h('th', null, tm + ta))))));
+  };
   const body = resid.map(d => {
     const q = db.quotas.get(d.id), s = sums(d.id);
     const kor = db.adjustments.filter(a => a.doctor_id === d.id).reduce((x, a) => x + a.morning + a.afternoon, 0);
     const claimed = q.claimed_morning + q.claimed_afternoon;
     const left = q.program_morning + q.program_afternoon - (s.m + s.a + kor + claimed);
-    const open = (y) => { state.summaryDoctor = d.id; if (y) state.summaryYear = y; render(); };
+    const toggle = y => { if (state.summaryDoctor === d.id && state.summaryYear === y) state.summaryDoctor = null; else { state.summaryDoctor = d.id; state.summaryYear = y; } render(); };
     return h('div', { class: 'srow' },
-      h('button', { class: 's-head', type: 'button', 'aria-label': `${d.name}: zostało łącznie ${left}. Pokaż miesiące`, onclick: () => open() },
+      h('div', { class: 's-head' },
         h('span', { class: 's-who' }, tag(d), h('span', { class: 's-name' }, d.name)),
         h('span', { class: 's-total' + (left < 0 ? ' neg' : '') }, h('small', null, 'Zostało łącznie'), h('b', null, sgn(left)))),
       group('g-rano', SLOT_LABEL.morning, q.program_morning, s.m),
       group('g-pop', SLOT_LABEL.afternoon, q.program_afternoon, s.a),
       h('span', { class: 's-extra' }, h('span', { class: 's-gt' }), cell('Do odbioru', claimed), state.admin && cell('Korekta', kor)),
       h('div', { class: 's-yearswrap' }, h('span', { class: 's-gt' }, 'Zmiany w latach'),
-        h('div', { class: 's-years' }, yearsOf(d.id).map(r => h('button', { class: 's-y' + (r.m + r.a ? '' : ' none'), type: 'button', 'aria-current': r.y === thisYear ? 'true' : null, 'aria-label': `${r.y}: ${r.m} rano, ${r.a} po południu`, onclick: () => open(r.y) },
+        h('div', { class: 's-years' }, yearsOf(d.id).map(r => h('button', { class: 's-y' + (r.m + r.a ? '' : ' none'), type: 'button', 'aria-current': r.y === thisYear ? 'true' : null, 'aria-label': `${r.y}: ${r.m} rano, ${r.a} po południu`, 'aria-expanded': String(state.summaryDoctor === d.id && state.summaryYear === r.y), onclick: () => toggle(r.y) },
           h('span', { class: 's-yy' }, r.y),
-          h('span', { class: 's-ym' }, h('small', null, 'RANO'), h('small', null, 'POPOŁ.'), h('b', null, r.m + r.a ? r.m : '—'), h('b', null, r.m + r.a ? r.a : '—')))))));
+          h('span', { class: 's-ym' }, h('small', null, 'RANO'), h('small', null, 'POPOŁ.'), h('b', null, r.m + r.a ? r.m : '—'), h('b', null, r.m + r.a ? r.a : '—')))))),
+      state.summaryDoctor === d.id && months(d));
   });
-  const sel = state.summaryDoctor && db.byId.get(state.summaryDoctor);
-  let detail = null;
-  if (sel) {
-    const per = counts.get(sel.id) || new Map(), y = state.summaryYear;
-    detail = h('div', { class: 'cardx' },
-      h('div', { class: 'bar' }, h('h3', { style: { margin: 0, flex: 1 } }, `${sel.name}: miesiące`),
-        h('div', { class: 'inline' }, yearsOf(sel.id).map(r => r.y).map(yy => h('button', { class: 'chip-toggle', type: 'button', 'aria-pressed': String(yy === y), onclick: () => { state.summaryYear = yy; render(); } }, yy)))),
-      h('div', { class: 'table-wrap' }, h('table', null,
-        h('thead', null, h('tr', null, ['Miesiąc', 'Rano', 'Popołudnie', 'Razem'].map(t => h('th', null, t)))),
-        h('tbody', null, MONTHS.map((mn, i) => { const v = per.get(y * 100 + i + 1) || { morning: 0, afternoon: 0 };
-          return h('tr', null, h('td', null, mn), h('td', null, v.morning), h('td', null, v.afternoon), h('td', null, v.morning + v.afternoon)); })),
-        h('tfoot', null, (() => { let m = 0, a = 0; for (let i = 1; i <= 12; i++) { const v = per.get(y * 100 + i); if (v) { m += v.morning; a += v.afternoon; } } return h('tr', null, h('th', null, 'Razem'), h('th', null, m), h('th', null, a), h('th', null, m + a)); })()))));
-  }
   mount(
-    h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Rozliczenie')),
-    h('p', { class: 'muted' }, 'Wyrobione zawiera historię sprzed aplikacji. Wybierz lekarza, aby zobaczyć podział na miesiące.'),
+    h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Rozliczenie dni')),
+    h('p', { class: 'muted' }, 'Podsumowanie dni przepracowanych w POZ na zmianie porannej i popołudniowej. Rozliczenie dni względem programu specjalizacji.', h('br'), 'Kliknij na rok, aby otworzyć szczegółową listę z podziałem na miesiące.'),
     h('div', { class: 'sum' },
-      ...body),
-    detail && h('div', { style: { height: '12px' } }), detail);
-  requestAnimationFrame(() => document.querySelectorAll('.s-years').forEach(w => { const c = w.querySelector('[aria-current]'); if (c && w.scrollWidth > w.clientWidth) w.scrollLeft = c.offsetLeft - (w.clientWidth - c.offsetWidth) / 2; }));
+      ...body));
+  requestAnimationFrame(() => { document.getElementById('sumDetail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); document.querySelectorAll('.s-years').forEach(w => { const c = w.querySelector('[aria-current]'); if (c && w.scrollWidth > w.clientWidth) w.scrollLeft = c.offsetLeft - (w.clientWidth - c.offsetWidth) / 2; }); });
 }
 
 /* własna lista wyboru do formularzy: wartość trafia do ukrytego inputu (FormData) */
