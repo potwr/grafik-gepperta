@@ -198,7 +198,7 @@ Miękka, spójna rodzina zaokrągleń: 14 px karty i miesiące, 10 px przyciski 
 - **Focus:** zawsze wyraźny pierścień 3 px teal, odsunięty o 2 px.
 
 ### Pills & Chips
-- **Pigułka** (nagłówek: „Kim jestem”): 40 px, tło Zagłębienie; po ustawieniu — Mgła Tealowa z tealowym tekstem.
+- **Pigułka** (nagłówek: „Wybierz lekarza”): 40 px, tło Zagłębienie; po ustawieniu — Mgła Tealowa z tealowym tekstem.
 - **Przełącznik** („Tylko moje”): 34 px; włączony = Mgła Tealowa, `aria-pressed`.
 - **Chip miesiąca:** 40 px; bieżący = obramowanie teal, wybrany = pełny teal.
 

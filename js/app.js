@@ -55,7 +55,7 @@ async function guard(fn) {
 /* ---------- kto jest kim ---------- */
 function refreshMeButton() {
   const btn = document.getElementById('meBtn'), me = db.byId.get(state.me);
-  btn.textContent = me ? me.initials : 'Kim jestem?';
+  btn.textContent = me ? me.initials : 'Wybierz lekarza';
   btn.classList.toggle('set', !!me);
 }
 function openMePicker() {
@@ -229,7 +229,7 @@ async function viewMonth() {
   const isMine = d => !state.onlyMine || !state.me || whereIs(state.me, d).shifts.length || whereIs(state.me, d).absence;
   const card = d => { const el = dayCard(d); if (!isMine(d)) el.classList.add('not-mine'); return el; };
   mount(
-    !state.me && h('div', { class: 'banner' }, h('span', null, 'Wybierz, kim jesteś, aby widzieć podświetlone swoje zmiany.'),
+    !state.me && h('div', { class: 'banner' }, h('span', null, 'Wybierz, kim jesteś, aby podświetlić swoje zmiany.'),
       h('button', { class: 'btn small primary', type: 'button', onclick: openMePicker }, 'Wybieram')),
     monthStrip(),
     h('div', { class: 'bar bar-month' },
@@ -292,11 +292,12 @@ async function viewYear() {
       h('div', { class: 'ygrid' }, WEEKDAYS.slice(0, cols).map(w => h('div', { class: 'ywd' }, w)), cells));
   });
   mount(
-    h('div', { class: 'bar' },
-      h('button', { class: 'btn', type: 'button', onclick: () => { state.year--; render(); }, 'aria-label': 'Poprzedni rok' }, '‹'),
-      h('h2', null, String(year)),
-      h('button', { class: 'btn', type: 'button', onclick: () => { state.year++; render(); }, 'aria-label': 'Następny rok' }, '›')),
-    yearPicker(docId),
+    h('div', { class: 'ystrip' },
+      h('div', { class: 'bar' },
+        h('button', { class: 'btn', type: 'button', onclick: () => { state.year--; render(); }, 'aria-label': 'Poprzedni rok' }, '‹'),
+        h('h2', null, String(year)),
+        h('button', { class: 'btn', type: 'button', onclick: () => { state.year++; render(); }, 'aria-label': 'Następny rok' }, '›')),
+      yearPicker(docId)),
     h('p', { class: 'muted ylegend' }, docId
       ? 'R = rano, P = popołudnie, cyfra = gabinet. Inne napisy to status (staż, urlop…).'
       : 'Górny rząd: zmiana rano, dolny: popołudnie. Kolejność to gabinety 1, 2, 3; przerywana ramka = wolne miejsce.'),
@@ -304,7 +305,7 @@ async function viewYear() {
   // bieżący rok: ustaw widok na aktualnym miesiącu, z kawałkiem poprzedniego nad nim (żeby było widać, że "coś jest wyżej")
   requestAnimationFrame(() => {
     const cur = year === now.getFullYear() ? $view.querySelectorAll('.ymonth')[now.getMonth()] : null;
-    const peek = 72, topbar = document.querySelector('.topbar').offsetHeight;
+    const peek = 72, topbar = document.querySelector('.topbar').offsetHeight + ($view.querySelector('.ystrip')?.offsetHeight || 0);
     window.scrollTo(0, cur ? Math.max(0, cur.getBoundingClientRect().top + window.scrollY - topbar - peek) : 0);
   });
 }

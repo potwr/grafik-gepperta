@@ -207,8 +207,8 @@
       "name": "Pigułka tożsamości",
       "kind": "chip",
       "refersTo": "pill",
-      "description": "„Kim jestem” w nagłówku.",
-      "html": "<button class=\"ds-pill\">Kim jestem</button>",
+      "description": "„Wybierz lekarza” w nagłówku.",
+      "html": "<button class=\"ds-pill\">Wybierz lekarza</button>",
       "css": ".ds-pill{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;border:1px solid #dbe3e2;background:#eef2f2;color:#14201f;border-radius:999px;padding:6px 14px;min-height:40px;font-weight:600;font-size:16px;cursor:pointer}.ds-pill:focus-visible{outline:3px solid #0f766e;outline-offset:2px}"
     },
     {

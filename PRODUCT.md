@@ -27,7 +27,7 @@ Easier access than the old Excel workbook (a link, no software), plus capabiliti
 - Replaces a legacy Excel schedule; its history was imported (`tools/import_excel.py`, `data/seed.json`).
 - Statuses/absence types: Staż, Kurs, Urlop, ZUS ZLA, Odbiór dnia wolnego, Blokada, Inne. Holidays and day comments are shown in calendar cells.
 - Admin tools: edit a day, copy or move days (drag on desktop), copy a day across a date range (working days only), approve or reject requests, team code, per-doctor quotas, history and adjustments.
-- Doctors identify themselves with "Kim jestem" and see their own schedule; "Tylko moje" dims days without their shifts.
+- Doctors identify themselves with "Wybierz lekarza" and see their own schedule; "Tylko moje" dims days without their shifts.
 
 ## Capabilities and Constraints
 

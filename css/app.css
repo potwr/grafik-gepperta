@@ -252,6 +252,9 @@ dialog::backdrop { background: rgba(8, 20, 20, .55); }
 .day.drop-target, .ycell.drop-target { outline: 3px dashed var(--accent); outline-offset: -2px; background: var(--accent-soft); }
 
 /* lista "Pokaż" w widoku rocznym */
+.ystrip { position: sticky; top: var(--topbar-h, 61px); z-index: 15; margin: -14px -16px 12px; padding: 10px 16px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.ystrip .bar { margin-bottom: 8px; }
+.ystrip .pk { margin-bottom: 10px; }
 .pk { position: relative; margin-bottom: 12px; }
 .pk-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 14px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); text-align: left; }
 .pk-lbl { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-right: 10px; border-right: 1px solid var(--line); align-self: stretch; display: flex; align-items: center; }
