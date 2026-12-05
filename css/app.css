@@ -99,9 +99,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 16px 24px; }
 .ycell.holiday { background: var(--holiday); }
 .ycell.today { outline: 2px solid var(--accent); outline-offset: -1px; }
 .yn { font-size: .78rem; font-weight: 700; line-height: 1; align-self: flex-start; padding-left: 3px; }
-.pips { display: flex; gap: 2px; justify-content: center; }
-.pip { width: 9px; height: 9px; border-radius: 50%; border: 1px dashed var(--line); display: block; }
-.pip.on { border-style: solid; }
+.pips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; width: 100%; }
+.ini { font-style: normal; font-weight: 800; font-size: .56rem; letter-spacing: -.03em; line-height: 1; height: 14px; display: grid; place-items: center; border-radius: 3px; overflow: hidden; }
+.ini.none { border: 1px dashed var(--line); }
+@media (min-width: 700px) { .ini { font-size: .72rem; height: 18px; } .ycell { min-height: 68px; } }
 .ychips { display: flex; flex-direction: column; gap: 2px; width: 100%; align-items: stretch; }
 .chipy { font-size: .68rem; font-weight: 800; border-radius: 5px; text-align: center; padding: 1px 0; line-height: 1.2; }
 .chipy.off { background: var(--warn-soft); color: var(--warn); }

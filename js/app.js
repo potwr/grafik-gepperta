@@ -125,7 +125,7 @@ function yearDay(date, docId) {
   }
   const pips = slot => h('span', { class: 'pips' }, ds[slot].map(id => {
     const d = id != null ? db.byId.get(id) : null;
-    return h('i', { class: d ? 'pip on' : 'pip', style: d ? { background: d.color_bg, borderColor: d.color_fg } : null });
+    return h('i', { class: d ? 'ini' : 'ini none', style: d ? { background: d.color_bg, color: d.color_fg } : null }, d ? d.initials : '');
   }));
   const filled = ['morning', 'afternoon'].map(s => ds[s].filter(x => x != null).length);
   return h('button', { ...attrs, 'aria-label': `${longDate(date)}: rano ${filled[0]} z 3, popołudnie ${filled[1]} z 3` },
@@ -164,7 +164,7 @@ async function viewYear() {
           activeDoctors().map(d => h('option', { value: d.id, selected: d.id === docId }, `${d.initials} · ${d.name}`))))),
     h('p', { class: 'muted ylegend' }, docId
       ? 'R = rano, P = popołudnie, cyfra = gabinet. Inne napisy to status (staż, urlop…).'
-      : 'Góra: zmiana rano, dół: popołudnie. Kolorowa kropka = obsadzone miejsce w gabinecie (kolor lekarza), pusta = wolne.'),
+      : 'Górny rząd: zmiana rano, dolny: popołudnie. Kolejność to gabinety 1, 2, 3; przerywana ramka = wolne miejsce.'),
     h('div', { class: 'ymonths' }, months));
 }
 
