@@ -84,6 +84,7 @@ main[data-route="year"] { max-width: none; }
 .banner.warn { background: var(--warn-soft); }
 .muted { color: var(--muted); }
 .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+.empty > div > .btn { margin-top: 16px; }
 
 /* karty dni */
 .days .not-mine { opacity: .35; }
