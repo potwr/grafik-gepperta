@@ -471,7 +471,27 @@ async function render() {
   });
 }
 
+/* ---------- motyw: auto -> jasny -> ciemny ---------- */
+const THEME_LABEL = { auto: 'automatyczny (jak w systemie)', light: 'jasny', dark: 'ciemny' };
+function applyTheme(pref) {
+  const root = document.documentElement;
+  root.dataset.pref = pref;
+  if (pref === 'auto') delete root.dataset.theme; else root.dataset.theme = pref;
+  const btn = document.getElementById('themeBtn');
+  btn.setAttribute('aria-label', `Motyw: ${THEME_LABEL[pref]}. Kliknij, aby zmienić`);
+  btn.title = `Motyw: ${THEME_LABEL[pref]}`;
+  const dark = pref === 'dark' || (pref === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#172121' : '#0f766e';
+}
+function cycleTheme() {
+  const next = { auto: 'light', light: 'dark', dark: 'auto' }[document.documentElement.dataset.pref || 'auto'];
+  store.set('theme', next); applyTheme(next); toast(`Motyw: ${THEME_LABEL[next]}`);
+}
+
 async function init() {
+  applyTheme(document.documentElement.dataset.pref || 'auto');
+  document.getElementById('themeBtn').addEventListener('click', cycleTheme);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(document.documentElement.dataset.pref || 'auto'));
   mount(loading());
   document.getElementById('meBtn').addEventListener('click', openMePicker);
   document.getElementById('adminBtn').addEventListener('click', openAdmin);
