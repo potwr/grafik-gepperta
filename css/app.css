@@ -25,7 +25,8 @@
 .theme-ic { display: none; }
 html[data-pref="auto"] .ic-auto, html[data-pref="light"] .ic-light, html[data-pref="dark"] .ic-dark { display: block; }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+button, a, select, input, label, summary { touch-action: manipulation; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -185,3 +186,13 @@ dialog::backdrop { background: rgba(8, 20, 20, .55); }
 #toast.error { background: var(--danger); }
 .loading { text-align: center; color: var(--muted); padding: 60px 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* pasek wyboru miesiąca (przyklejony pod nagłówkiem) */
+.mstrip { position: sticky; top: var(--topbar-h, 61px); z-index: 15; margin: -14px -16px 12px; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+.ystep { display: flex; align-items: center; gap: 4px; flex: none; }
+.ystep b { min-width: 3.4ch; text-align: center; font-variant-numeric: tabular-nums; }
+.mchips { position: relative; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; flex: 1; padding: 2px 0; }
+.mchips::-webkit-scrollbar { display: none; }
+.mchip { flex: none; min-width: 48px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: .9rem; scroll-snap-align: center; }
+.mchip.cur { border-color: var(--accent); }
+.mchip.on { background: var(--accent); color: var(--accent-fg); border-color: transparent; }

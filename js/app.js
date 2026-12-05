@@ -87,6 +87,23 @@ function dayCard(date) {
     mine && h('div', { class: 'mystatus' }, `Ty: ${mine.type}`));
 }
 
+/** Pasek wyboru miesiąca: lata strzałkami, miesiące jednym dotknięciem. Przyklejony pod nagłówkiem. */
+function monthStrip() {
+  const { year, month } = state;
+  const pick = (y, m) => { state.year = y; state.month = m; window.scrollTo(0, 0); render(); };
+  const chips = h('div', { class: 'mchips' }, MONTHS.map((name, i) => h('button', {
+    class: 'mchip' + (i + 1 === month ? ' on' : '') + (year === now.getFullYear() && i === now.getMonth() ? ' cur' : ''),
+    type: 'button', 'aria-label': `${name} ${year}`, 'aria-current': i + 1 === month ? 'true' : null, onclick: () => pick(year, i + 1),
+  }, name.slice(0, 3))));
+  requestAnimationFrame(() => { const on = chips.querySelector('.on'); if (on) chips.scrollLeft = on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2; });
+  return h('div', { class: 'mstrip' },
+    h('div', { class: 'ystep' },
+      h('button', { class: 'btn small', type: 'button', 'aria-label': 'Poprzedni rok', onclick: () => pick(year - 1, month) }, '‹'),
+      h('b', null, String(year)),
+      h('button', { class: 'btn small', type: 'button', 'aria-label': 'Następny rok', onclick: () => pick(year + 1, month) }, '›')),
+    chips);
+}
+
 async function viewMonth() {
   mount(loading());
   await api.loadYear(state.year);
@@ -97,6 +114,7 @@ async function viewMonth() {
   mount(
     !state.me && h('div', { class: 'banner' }, h('span', null, 'Wybierz, kim jesteś, aby widzieć podświetlone swoje zmiany.'),
       h('button', { class: 'btn small primary', type: 'button', onclick: openMePicker }, 'Wybieram')),
+    monthStrip(),
     h('div', { class: 'bar' },
       h('button', { class: 'btn', type: 'button', onclick: () => go(-1), 'aria-label': 'Poprzedni miesiąc' }, '‹'),
       h('h2', null, `${MONTHS[month - 1]} ${year}`),
@@ -257,6 +275,7 @@ async function viewMe() {
   const t = todayIso(); let next = null;
   for (let k = 0; k < 120 && !next; k++) { const dt = addDays(t, k); if (db.years.has(+dt.slice(0, 4)) && whereIs(me.id, dt).shifts.length) next = dt; }
   mount(
+    monthStrip(),
     h('div', { class: 'bar' },
       h('button', { class: 'btn', type: 'button', onclick: () => go(-1), 'aria-label': 'Poprzedni miesiąc' }, '‹'),
       h('h2', null, `${me.name}`, h('div', { class: 'muted', style: { fontSize: '.9rem', fontWeight: 500 } }, `${MONTHS[month - 1]} ${year}`)),
@@ -495,6 +514,7 @@ function cycleTheme() {
 }
 
 async function init() {
+  document.documentElement.style.setProperty('--topbar-h', document.querySelector('.topbar').offsetHeight + 'px');
   applyTheme(document.documentElement.dataset.pref || 'auto');
   document.getElementById('themeBtn').addEventListener('click', cycleTheme);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(document.documentElement.dataset.pref || 'auto'));
