@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T03:12:12.575411Z",
+  "title": "Design System: Grafik Gepperta",
+  "extensions": {
+    "colorMeta": {
+      "teal": {
+        "role": "primary",
+        "displayName": "Szpitalny Teal",
+        "canonical": "#0f766e",
+        "tonalRamp": [
+          "#063531",
+          "#094944",
+          "#0c5e58",
+          "#0f766e",
+          "#4b9892",
+          "#87bab6",
+          "#c3dcda",
+          "#e7f1f0"
+        ]
+      },
+      "teal-soft": {
+        "role": "primary",
+        "displayName": "Mgła Tealowa",
+        "canonical": "#d8f0ec",
+        "tonalRamp": [
+          "#616b6a",
+          "#859492",
+          "#acc0bc",
+          "#d8f0ec",
+          "#e1f3f0",
+          "#ebf7f5",
+          "#f5fbfa",
+          "#fbfdfd"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Bursztyn Nieobecności",
+        "canonical": "#b45309",
+        "tonalRamp": [
+          "#502504",
+          "#6f3305",
+          "#904207",
+          "#b45309",
+          "#c67e46",
+          "#d9a984",
+          "#ecd4c1",
+          "#f7ede6"
+        ]
+      },
+      "alert-red": {
+        "role": "tertiary",
+        "displayName": "Alarm Czerwony",
+        "canonical": "#b91c1c",
+        "tonalRamp": [
+          "#530c0c",
+          "#721111",
+          "#941616",
+          "#b91c1c",
+          "#ca5454",
+          "#dc8d8d",
+          "#edc6c6",
+          "#f8e8e8"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Chłodna Kartka",
+        "canonical": "#f4f6f6",
+        "tonalRamp": [
+          "#6d6e6e",
+          "#979898",
+          "#c3c4c4",
+          "#f4f6f6",
+          "#f6f8f8",
+          "#f9fafa",
+          "#fcfcfc",
+          "#fdfefe"
+        ]
+      },
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "Zagłębienie",
+        "canonical": "#eef2f2",
+        "tonalRamp": [
+          "#6b6c6c",
+          "#939696",
+          "#bec1c1",
+          "#eef2f2",
+          "#f2f5f5",
+          "#f6f8f8",
+          "#fafbfb",
+          "#fdfdfd"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Atrament",
+        "canonical": "#14201f",
+        "tonalRamp": [
+          "#090e0d",
+          "#0c1313",
+          "#101918",
+          "#14201f",
+          "#4e5757",
+          "#898f8f",
+          "#c4c7c7",
+          "#e7e8e8"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Włos",
+        "canonical": "#dbe3e2",
+        "tonalRamp": [
+          "#626665",
+          "#878c8c",
+          "#afb5b4",
+          "#dbe3e2",
+          "#e4eae9",
+          "#edf1f0",
+          "#f6f8f7",
+          "#fbfcfc"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Tytuł widoku i miesiąca."
+      },
+      "day-number": {
+        "displayName": "Numer dnia",
+        "purpose": "Najmocniejszy element karty dnia."
+      },
+      "label": {
+        "displayName": "Etykieta",
+        "purpose": "Dni tygodnia, nagłówki kolumn."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tchnienie",
+        "value": "0 1px 2px rgba(10,30,30,.06), 0 4px 14px rgba(10,30,30,.05)",
+        "purpose": "Karty dni i miesiące (tylko tryb jasny)."
+      },
+      {
+        "name": "lista-rozwijana",
+        "value": "0 10px 30px rgba(10,30,30,.22)",
+        "purpose": "Rozwinięta lista „Pokaż”."
+      },
+      {
+        "name": "okno",
+        "value": "0 -8px 40px rgba(0,0,0,.3)",
+        "purpose": "Dialog."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": ".15s–.2s",
+        "purpose": "Obrót strzałki, toast; wyłączane przy prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "year-2col",
+        "value": "700px"
+      },
+      {
+        "name": "calendar-7col",
+        "value": "900px"
+      },
+      {
+        "name": "year-tall-cells",
+        "value": "1000px"
+      },
+      {
+        "name": "year-fullwidth-pad",
+        "value": "1200px"
+      },
+      {
+        "name": "year-3col",
+        "value": "1500px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Przycisk",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Domyślny przycisk akcji.",
+      "html": "<button class=\"ds-btn\">Anuluj</button>",
+      "css": ".ds-btn{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;border:1px solid #dbe3e2;background:#fff;color:#14201f;border-radius:10px;padding:8px 14px;min-height:44px;font-weight:600;font-size:16px;cursor:pointer}.ds-btn:hover{background:#eef2f2}.ds-btn:focus-visible{outline:3px solid #0f766e;outline-offset:2px}"
+    },
+    {
+      "name": "Przycisk główny",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Główna akcja widoku (Wyślij, Zapisz).",
+      "html": "<button class=\"ds-btn-primary\">Wyślij wniosek</button>",
+      "css": ".ds-btn-primary{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;border:0;background:#0f766e;color:#fff;border-radius:10px;padding:8px 14px;min-height:44px;font-weight:600;font-size:16px;cursor:pointer}.ds-btn-primary:hover{background:#0b5f58}.ds-btn-primary:focus-visible{outline:3px solid #0f766e;outline-offset:2px}"
+    },
+    {
+      "name": "Pigułka tożsamości",
+      "kind": "chip",
+      "refersTo": "pill",
+      "description": "„Kim jestem” w nagłówku.",
+      "html": "<button class=\"ds-pill\">Kim jestem</button>",
+      "css": ".ds-pill{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;border:1px solid #dbe3e2;background:#eef2f2;color:#14201f;border-radius:999px;padding:6px 14px;min-height:40px;font-weight:600;font-size:16px;cursor:pointer}.ds-pill:focus-visible{outline:3px solid #0f766e;outline-offset:2px}"
+    },
+    {
+      "name": "Przełącznik „Tylko moje”",
+      "kind": "chip",
+      "refersTo": "chip-toggle-on",
+      "description": "Włączony przełącznik filtra.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Tylko moje</button>",
+      "css": ".ds-chip{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;border:1px solid transparent;background:#d8f0ec;color:#0f766e;border-radius:999px;padding:4px 12px;min-height:34px;font-weight:600;font-size:14px;cursor:pointer}.ds-chip:focus-visible{outline:3px solid #0f766e;outline-offset:2px}"
+    },
+    {
+      "name": "Pole tekstowe",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Pole formularza z etykietą nad nim.",
+      "html": "<label class=\"ds-f\">Kod zespołu<input class=\"ds-input\" placeholder=\"dostaniesz go od administratora\"></label>",
+      "css": ".ds-f{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:grid;gap:4px;font-weight:600;font-size:14.4px;color:#14201f}.ds-input{font:inherit;font-weight:400;border:1px solid #dbe3e2;background:#fff;color:#14201f;border-radius:10px;padding:10px 12px;min-height:44px;width:100%;box-sizing:border-box}.ds-input:focus-visible{outline:3px solid #0f766e;outline-offset:2px}"
+    },
+    {
+      "name": "Karta dnia",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Dzień z obsadą 2 zmian × 3 gabinety.",
+      "html": "<div class=\"ds-day\"><div class=\"ds-head\"><span class=\"ds-num\">14</span><span class=\"ds-dow\">Pon</span></div><div class=\"ds-grid\"><i></i><b>G1</b><b>G2</b><b>G3</b><b>Rano</b><span class=\"ds-cell\" style=\"background:#bfe3d9;color:#0b3d33\">AK</span><span class=\"ds-cell\" style=\"background:#f6d6a8;color:#5a3300\">MW</span><span class=\"ds-cell\">—</span><b>Pop.</b><span class=\"ds-cell\" style=\"background:#cdd9f5;color:#1b2e66\">JN</span><span class=\"ds-cell\">—</span><span class=\"ds-cell\" style=\"background:#e9c9e9;color:#5a1d5a\">EB</span></div></div>",
+      "css": ".ds-day{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#fff;border:1px solid #dbe3e2;border-radius:14px;padding:10px;box-shadow:0 1px 2px rgba(10,30,30,.06),0 4px 14px rgba(10,30,30,.05);width:290px;box-sizing:border-box;color:#14201f}.ds-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}.ds-num{font-size:22px;font-weight:800;line-height:1}.ds-dow{color:#5d6b6a;font-weight:600;text-transform:uppercase;font-size:12.5px}.ds-grid{display:grid;grid-template-columns:4.6ch repeat(3,1fr);gap:4px;align-items:stretch}.ds-grid b{font-size:10px;color:#5d6b6a;text-align:center;display:flex;align-items:center;justify-content:center}.ds-cell{min-height:34px;border-radius:8px;display:grid;place-items:center;font-weight:800;letter-spacing:.02em;background:#eef2f2;color:#5d6b6a}"
+    },
+    {
+      "name": "Komórka roczna z inicjałami",
+      "kind": "custom",
+      "refersTo": "shift-cell",
+      "description": "Dzień w widoku rocznym: numer i trzy inicjały.",
+      "html": "<div class=\"ds-yc\"><span class=\"ds-yn\">7</span><div class=\"ds-pips\"><i style=\"background:#bfe3d9;color:#0b3d33\">AK</i><i style=\"background:#f6d6a8;color:#5a3300\">MW</i><i class=\"n\"></i></div></div>",
+      "css": ".ds-yc{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;width:96px;min-height:68px;border:1px solid #dbe3e2;border-radius:8px;background:#fff;padding:3px 2px;display:flex;flex-direction:column;gap:3px;box-sizing:border-box;color:#14201f}.ds-yn{font-size:14px;font-weight:800;line-height:1;padding-left:3px}.ds-pips{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}.ds-pips i{font-style:normal;font-weight:800;font-size:11px;letter-spacing:-.03em;height:18px;display:grid;place-items:center;border-radius:3px}.ds-pips i.n{background:transparent}"
+    },
+    {
+      "name": "Chip miesiąca",
+      "kind": "chip",
+      "refersTo": "chip-toggle-on",
+      "description": "Pasek wyboru miesiąca; wybrany jest pełnym tealem.",
+      "html": "<span class=\"ds-m\">Lis</span> <span class=\"ds-m on\">Gru</span>",
+      "css": ".ds-m{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:inline-grid;place-items:center;min-width:48px;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid #dbe3e2;background:#fff;font-weight:600;font-size:14.4px;color:#14201f;box-sizing:border-box}.ds-m.on{background:#0f766e;color:#fff;border-color:transparent}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Tablica dyżurna",
+    "overview": "Wygląd ma być jak dobrze prowadzona tablica zmian na korytarzu przychodni: spokojna, czytelna z daleka i bez ozdób. Tło jest chłodne i prawie bezbarwne, karty białe, a jedyny akcent (ciemny teal) wskazuje „to jest aktywne / to jest moje”. Kolor nie dekoruje, tylko informuje: kolorowe inicjały lekarzy, żółtawe statusy nieobecności, czerwone święta.\n\nGęstość jest umiarkowana i zależy od ekranu: na telefonie karty dni i duże pola dotyku (44 px), na komputerze kalendarz Pn–Nd i szeroki widok roczny z trzema miesiącami w rzędzie. Przyjazny, dotykowy charakter: miękkie rogi, płaskie powierzchnie, cień tylko jako subtelne tchnienie. Brak własnych fontów: systemowy krój dla szybkości i natywnego wyglądu.",
+    "keyCharacteristics": [
+      "Neutralna, chłodna podstawa; teal jako jedyny akcent interfejsu.",
+      "Kolory lekarzy pochodzą z danych (para tło/tekst per lekarz), nie z palety systemu.",
+      "Jasny, ciemny i automatyczny motyw — pełne, równoprawne zestawy zmiennych.",
+      "Duże cele dotykowe, tekst zawsze towarzyszy kolorowi (inicjały, etykiety statusów)."
+    ],
+    "rules": [
+      {
+        "name": "The Colour-Is-Data Rule",
+        "body": "Kolor ma znaczenie tylko wtedy, gdy mówi o lekarzu, statusie lub dniu specjalnym. Żadnych dekoracyjnych gradientów ani akcentów „dla ożywienia”.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never-Alone Rule",
+        "body": "Kolor lekarza nigdy nie występuje bez inicjałów; status nieobecności nigdy bez etykiety.",
+        "section": "colors"
+      },
+      {
+        "name": "The Weight-Not-Face Rule",
+        "body": "Hierarchię budują grubość i rozmiar, nigdy drugi krój.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-At-Rest Rule",
+        "body": "Nic nie unosi się bez powodu; cień służy odseparowaniu nakładek, nie dekoracji.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** używać zmiennych `--accent`, `--surface`, `--line` itd. i utrzymywać pełny zestaw dla motywu jasnego i ciemnego.",
+      "**Do** utrzymać cele dotyku ≥ 44 px (34 px tylko dla wariantu „small”).",
+      "**Do** pokazywać inicjały lub etykietę zawsze razem z kolorem.",
+      "**Do** stosować `font-variant-numeric: tabular-nums` w tabelach z liczbami.",
+      "**Do** przestrzegać `prefers-reduced-motion` — przejścia są krótkie (.15–.2 s) i opcjonalne."
+    ],
+    "donts": [
+      "**Don't** dodawać nowych akcentów obok tealu; ciepłe barwy są tylko dla nieobecności, ostrzeżeń i świąt.",
+      "**Don't** dodawać gradientów, dekoracyjnych cieni ani drugiego kroju pisma.",
+      "**Don't** przenosić kolorów lekarzy do tokenów systemu — pochodzą z danych.",
+      "**Don't** używać samego koloru do przekazania stanu (kolor lekarza bez inicjałów, nieobecność bez etykiety).",
+      "**Don't** wprowadzać frameworka ani kroku budowania ze względu na wygląd (patrz PRODUCT.md)."
+    ]
+  }
+}

@@ -29,6 +29,25 @@ function sheet(title, ...body) {
 }
 $sheet.addEventListener('click', e => { if (e.target === $sheet) $sheet.close(); });
 
+/** Własne okno potwierdzenia (zamiast systemowego confirm). Zwraca Promise<boolean>. */
+const $confirm = document.getElementById('confirm');
+function confirmBox(message, { title = 'Potwierdź', ok = 'Potwierdź', cancel = 'Anuluj', danger = false } = {}) {
+  const lines = String(message).split('\n\n');
+  return new Promise(resolve => {
+    const done = v => { $confirm.onclose = null; $confirm.close(); resolve(v); };
+    $confirm.replaceChildren(h('div', { class: 'confirm' },
+      h('h3', null, title),
+      h('div', { class: 'confirm-body' }, lines.map(l => h('p', null, l))),
+      h('div', { class: 'confirm-actions' },
+        h('button', { class: 'btn', type: 'button', onclick: () => done(false) }, cancel),
+        h('button', { class: 'btn primary' + (danger ? ' danger-fill' : ''), type: 'button', onclick: () => done(true) }, ok))));
+    $confirm.onclose = () => resolve(false);
+    $confirm.onclick = e => { if (e.target === $confirm) done(false); };
+    $confirm.showModal();
+    $confirm.querySelector('.btn.primary').focus();
+  });
+}
+
 async function guard(fn) {
   try { return await fn(); } catch (e) { console.error(e); toast(e.message || 'Coś poszło nie tak', true); }
 }
@@ -103,7 +122,7 @@ function openCopyRange(date) {
       const dates = (await workdaysBetween(from, to)).filter(d => d !== src);
       if (!dates.length) throw new Error('W tym zakresie nie ma dni roboczych');
       const warns = copyWarnings(src, dates);
-      if (!confirm([`Skopiować obsadę z ${shortDate(src)} na ${dates.length} dni roboczych (bez weekendów i świąt)?`, ...warns].join('\n\n'))) return;
+      if (!await confirmBox([`Skopiować obsadę z ${shortDate(src)} na ${dates.length} dni roboczych (bez weekendów i świąt)?`, ...warns].join('\n\n'), { title: 'Kopiowanie obsady', ok: 'Kopiuj' })) return;
       await api.copyDay(src, dates);
       $sheet.close(); await rerender(); toast(`Skopiowano na ${dates.length} dni`);
     }); } },
@@ -359,7 +378,7 @@ function pickDoctor(date, slot, room) {
     const bad = w.absence || same;
     const text = same ? `już ${SLOT_LABEL[slot]} · Gabinet ${same.room}` : w.absence ? w.absence.type : statusLine(d, date);
     return h('button', { type: 'button', class: bad ? 'bad' : '', onclick: () => guard(async () => {
-      if (bad && !confirm(`${d.name}: ${text}. Mimo to wpisać?`)) return;
+      if (bad && !await confirmBox(`${d.name}: ${text}. Mimo to wpisać?`, { title: 'Konflikt w grafiku', ok: 'Wpisz mimo to' })) return;
       await api.setShift(date, slot, room, d.id); render(); openDay(date);
     }) }, tag(d), h('span', { class: 'st' }, `${d.name} · ${text}`));
   });
@@ -410,20 +429,43 @@ async function viewMe() {
 /* ---------- podsumowanie ---------- */
 async function viewSummary() {
   mount(loading());
-  const years = new Set([2026, 2027, now.getFullYear()]);
-  await Promise.all([...years].map(api.loadYear));
+  const thisYear = now.getFullYear(), years = [];
+  for (let y = 2026; y <= Math.max(thisYear, 2026) + 4; y++) years.push(y);
+  await Promise.all(years.map(api.loadYear));
   const counts = countShifts();
   const resid = activeDoctors().filter(d => db.quotas.has(d.id));
   const sums = id => { let m = 0, a = 0; for (const v of (counts.get(id) || new Map()).values()) { m += v.morning; a += v.afternoon; } return { m, a }; };
-  const num = (v, signed) => h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : null }, v);
+  const sgn = v => (v < 0 ? '\u2212' + Math.abs(v) : String(v));
+  const cell = (label, v, signed) => h('span', { class: 's-c' + (signed ? (v < 0 ? ' neg' : ' pos') : '') }, h('small', null, label), h('b', null, signed ? sgn(v) : v));
+  const group = (cls, title, prog, done) => h('span', { class: 's-grp ' + cls }, h('span', { class: 's-gt' }, title),
+    cell('Program', prog), cell('Wyrobione', done), cell('Zostało', prog - done, true));
+  /* lata rezydentury: rok 1 = pierwszy rok ze zmianami, pokazujemy 5 lat, a przy dłuższej rezydenturze więcej */
+  const yearsOf = id => {
+    const per = new Map();
+    for (const [key, v] of (counts.get(id) || new Map())) { const y = Math.floor(key / 100), c = per.get(y) || { m: 0, a: 0 }; c.m += v.morning; c.a += v.afternoon; per.set(y, c); }
+    const used = [...per].filter(([, c]) => c.m + c.a > 0).map(([y]) => y);
+    const first = used.length ? Math.min(...used) : thisYear;
+    const last = Math.max(first + 4, used.length ? Math.max(...used) : first, thisYear >= first ? thisYear : first);
+    const list = []; for (let y = first; y <= last; y++) list.push({ y, n: y - first + 1, ...(per.get(y) || { m: 0, a: 0 }) });
+    return list;
+  };
   const body = resid.map(d => {
     const q = db.quotas.get(d.id), s = sums(d.id);
     const kor = db.adjustments.filter(a => a.doctor_id === d.id).reduce((x, a) => x + a.morning + a.afternoon, 0);
     const claimed = q.claimed_morning + q.claimed_afternoon;
     const left = q.program_morning + q.program_afternoon - (s.m + s.a + kor + claimed);
-    return h('tr', { class: 'clickable', onclick: () => { state.summaryDoctor = d.id; render(); } },
-      h('td', null, tag(d)), h('td', null, `${q.program_morning} / ${q.program_afternoon}`), h('td', null, `${s.m} / ${s.a}`),
-      num(q.program_morning - s.m, true), num(q.program_afternoon - s.a, true), h('td', null, claimed), h('td', null, kor), num(left, true));
+    const open = (y) => { state.summaryDoctor = d.id; if (y) state.summaryYear = y; render(); };
+    return h('div', { class: 'srow' },
+      h('button', { class: 's-head', type: 'button', 'aria-label': `${d.name}: zostało łącznie ${left}. Pokaż miesiące`, onclick: () => open() },
+        h('span', { class: 's-who' }, tag(d), h('span', { class: 's-name' }, d.name)),
+        h('span', { class: 's-total' + (left < 0 ? ' neg' : '') }, h('small', null, 'Zostało łącznie'), h('b', null, sgn(left)))),
+      group('g-rano', SLOT_LABEL.morning, q.program_morning, s.m),
+      group('g-pop', SLOT_LABEL.afternoon, q.program_afternoon, s.a),
+      h('span', { class: 's-extra' }, h('span', { class: 's-gt' }), cell('Do odbioru', claimed), state.admin && cell('Korekta', kor)),
+      h('div', { class: 's-yearswrap' }, h('span', { class: 's-gt' }, 'Zmiany w latach'),
+        h('div', { class: 's-years' }, yearsOf(d.id).map(r => h('button', { class: 's-y' + (r.m + r.a ? '' : ' none'), type: 'button', 'aria-current': r.y === thisYear ? 'true' : null, 'aria-label': `${r.y}: ${r.m} rano, ${r.a} po południu`, onclick: () => open(r.y) },
+          h('span', { class: 's-yy' }, r.y),
+          h('span', { class: 's-ym' }, h('small', null, 'RANO'), h('small', null, 'POPOŁ.'), h('b', null, r.m + r.a ? r.m : '—'), h('b', null, r.m + r.a ? r.a : '—')))))));
   });
   const sel = state.summaryDoctor && db.byId.get(state.summaryDoctor);
   let detail = null;
@@ -431,19 +473,20 @@ async function viewSummary() {
     const per = counts.get(sel.id) || new Map(), y = state.summaryYear;
     detail = h('div', { class: 'cardx' },
       h('div', { class: 'bar' }, h('h3', { style: { margin: 0, flex: 1 } }, `${sel.name}: miesiące`),
-        h('div', { class: 'inline' }, [2024, 2025, 2026, 2027].map(yy => h('button', { class: 'chip-toggle', type: 'button', 'aria-pressed': String(yy === y), onclick: () => { state.summaryYear = yy; render(); } }, yy)))),
+        h('div', { class: 'inline' }, yearsOf(sel.id).map(r => r.y).map(yy => h('button', { class: 'chip-toggle', type: 'button', 'aria-pressed': String(yy === y), onclick: () => { state.summaryYear = yy; render(); } }, yy)))),
       h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, ['Miesiąc', 'Rano', 'Popołudnie', 'Razem'].map(t => h('th', null, t)))),
         h('tbody', null, MONTHS.map((mn, i) => { const v = per.get(y * 100 + i + 1) || { morning: 0, afternoon: 0 };
-          return h('tr', null, h('td', null, mn), h('td', null, v.morning), h('td', null, v.afternoon), h('td', null, v.morning + v.afternoon)); })))));
+          return h('tr', null, h('td', null, mn), h('td', null, v.morning), h('td', null, v.afternoon), h('td', null, v.morning + v.afternoon)); })),
+        h('tfoot', null, (() => { let m = 0, a = 0; for (let i = 1; i <= 12; i++) { const v = per.get(y * 100 + i); if (v) { m += v.morning; a += v.afternoon; } } return h('tr', null, h('th', null, 'Razem'), h('th', null, m), h('th', null, a), h('th', null, m + a)); })()))));
   }
   mount(
-    h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Podsumowanie zmian')),
-    h('p', { class: 'muted' }, 'Program, wyrobione (łącznie z historią sprzed aplikacji), pozostało oraz dni do odbioru. Kliknij lekarza, aby zobaczyć miesiące.'),
-    h('div', { class: 'table-wrap' }, h('table', null,
-      h('thead', null, h('tr', null, ['Lekarz', 'Program R/P', 'Wyrobione R/P', 'Zostało R', 'Zostało P', 'Do odbioru', 'Korekta', 'Zostało łącznie'].map(t => h('th', null, t)))),
-      h('tbody', null, body))),
+    h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Rozliczenie')),
+    h('p', { class: 'muted' }, 'Wyrobione zawiera historię sprzed aplikacji. Wybierz lekarza, aby zobaczyć podział na miesiące.'),
+    h('div', { class: 'sum' },
+      ...body),
     detail && h('div', { style: { height: '12px' } }), detail);
+  requestAnimationFrame(() => document.querySelectorAll('.s-years').forEach(w => { const c = w.querySelector('[aria-current]'); if (c && w.scrollWidth > w.clientWidth) w.scrollLeft = c.offsetLeft - (w.clientWidth - c.offsetWidth) / 2; }));
 }
 
 /* własna lista wyboru do formularzy: wartość trafia do ukrytego inputu (FormData) */
@@ -534,7 +577,7 @@ async function workdaysBetween(from, to) {
 }
 async function approveRequest(r) {
   const dates = await workdaysBetween(r.date_from, r.date_to);
-  if (!confirm(`Wpisać "${r.type}" w ${dates.length} dni roboczych (bez weekendów i świąt)?`)) return;
+  if (!await confirmBox(`Wpisać "${r.type}" w ${dates.length} dni roboczych (bez weekendów i świąt)?`, { title: 'Zatwierdzić wniosek?', ok: 'Zatwierdź' })) return;
   await api.setAbsences(r.doctor_id, dates, r.type, r.note || null);
   await api.setRequestStatus(r.id, 'approved'); toast('Zatwierdzono i wpisano do grafiku'); render();
 }
@@ -612,7 +655,7 @@ function openRange() {
       const x = new FormData(e.target), from = x.get('from'), to = x.get('to') || from, type = x.get('type');
       const dates = await workdaysBetween(from, to);
       if (!Number(x.get('doctor'))) throw new Error('Wybierz lekarza.');
-      if (!confirm(`${type === '__clear' ? 'Wyczyścić status' : `Wpisać "${type}"`} w ${dates.length} dni roboczych?`)) return;
+      if (!await confirmBox(`${type === '__clear' ? 'Wyczyścić status' : `Wpisać "${type}"`} w ${dates.length} dni roboczych?`, type === '__clear' ? { title: 'Wyczyścić status?', ok: 'Wyczyść', danger: true } : { title: 'Wpisać status?', ok: 'Wpisz' })) return;
       await api.setAbsences(Number(x.get('doctor')), dates, type === '__clear' ? null : type, (type === '__clear' ? '' : withDept(x, 100)) || null);
       toast('Zapisano'); render(); $sheet.close();
     }); } },
