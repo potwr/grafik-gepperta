@@ -219,7 +219,8 @@ async function viewMonth() {
     h('div', { class: 'bar' },
       h('button', { class: 'btn small', type: 'button', onclick: () => { state.year = now.getFullYear(); state.month = now.getMonth() + 1; render(); } }, 'Dziś'),
       state.me && h('button', { class: 'chip-toggle', type: 'button', 'aria-pressed': String(state.onlyMine), onclick: () => { state.onlyMine = !state.onlyMine; render(); } }, 'Tylko moje')),
-    dates.length ? h('div', { class: 'days' }, dates.map(dayCard)) : h('div', { class: 'empty' }, 'Brak Twoich zmian w tym miesiącu.'));
+    dates.length ? h('div', { class: 'days' + (state.onlyMine ? '' : ' cal'), style: { '--start': (parseIso(dates[0]).getDay() + 6) % 7 + 1 } },
+      WEEKDAYS.map(w => h('div', { class: 'calwd' }, w)), dates.map(dayCard)) : h('div', { class: 'empty' }, 'Brak Twoich zmian w tym miesiącu.'));
   const today = $view.querySelector('.day.today');
   if (today && !viewMonth.scrolled) { viewMonth.scrolled = true; today.scrollIntoView({ block: 'center' }); }
 }
