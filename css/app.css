@@ -49,6 +49,9 @@ button { cursor: pointer; }
 .icon-btn.on { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 14px 16px 24px; }
+/* widok roczny: pełna szerokość ekranu (więcej miesięcy w rzędzie) */
+main[data-route="year"] { max-width: none; }
+@media (min-width: 1200px) { main[data-route="year"] { padding-left: 28px; padding-right: 28px; } }
 
 .tabs {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: flex; height: calc(var(--tabs-h) + env(safe-area-inset-bottom));
@@ -133,11 +136,22 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px 16px 24px; }
 .ycell.weekend { background: var(--weekend); }
 .ycell.holiday { background: var(--holiday); }
 .ycell.today { outline: 2px solid var(--accent); outline-offset: -1px; }
-.yn { font-size: .78rem; font-weight: 700; line-height: 1; align-self: flex-start; padding-left: 3px; }
+.yn { font-size: .9rem; font-weight: 800; line-height: 1; align-self: flex-start; padding-left: 3px; }
 .pips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; width: 100%; }
 .ini { font-style: normal; font-weight: 800; font-size: .56rem; letter-spacing: -.03em; line-height: 1; height: 14px; display: grid; place-items: center; border-radius: 3px; overflow: hidden; }
 .ini.none { background: transparent; }
+.yhol { width: 100%; font-size: .5rem; font-weight: 700; line-height: 1.1; text-align: left; padding: 0 3px; overflow-wrap: break-word; }
+@media (max-width: 699px) { .yhol { display: none; } }
 @media (min-width: 700px) { .ini { font-size: .72rem; height: 18px; } .ycell { min-height: 68px; } }
+/* desktop: 3 szersze miesiące w rzędzie zamiast 4+ ciasnych; większe inicjały */
+@media (min-width: 700px) { .ymonths { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+@media (min-width: 1500px) { .ymonths { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1000px) {
+  .ycell { min-height: 78px; }
+  .ini { font-size: .85rem; height: 22px; }
+  .yhol { font-size: .6rem; }
+  .yn { font-size: 1.05rem; padding: 2px 0 0 4px; }
+}
 .ychips { display: flex; flex-direction: column; gap: 2px; width: 100%; align-items: stretch; }
 .chipy { font-size: .68rem; font-weight: 800; border-radius: 5px; text-align: center; padding: 1px 0; line-height: 1.2; }
 .chipy.off { background: var(--warn-soft); color: var(--warn); }

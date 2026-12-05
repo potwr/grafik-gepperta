@@ -241,15 +241,15 @@ function yearDay(date, docId) {
     for (const s of w.shifts) parts.push(h('span', { class: 'chipy', style: { background: doc.color_bg, color: doc.color_fg } }, `${s.slot === 'morning' ? 'R' : 'P'}${s.room}`));
     if (w.absence) parts.push(h('span', { class: 'chipy off' }, absShort(w.absence.type)));
     const label = [...w.shifts.map(s => `${SLOT_LABEL[s.slot]} gabinet ${s.room}`), w.absence?.type].filter(Boolean).join(', ');
-    return h('button', { ...attrs, 'aria-label': `${longDate(date)}: ${label || 'brak wpisu'}` }, h('span', { class: 'yn' }, n), h('span', { class: 'ychips' }, parts));
+    return h('button', { ...attrs, 'aria-label': `${longDate(date)}${notes.holiday ? ` (${notes.holiday})` : ''}: ${label || 'brak wpisu'}` }, h('span', { class: 'yn' }, n), notes.holiday && h('span', { class: 'yhol' }, notes.holiday), h('span', { class: 'ychips' }, parts));
   }
   const pips = slot => h('span', { class: 'pips' }, ds[slot].map(id => {
     const d = id != null ? db.byId.get(id) : null;
     return h('i', { class: d ? 'ini' : 'ini none', style: d ? { background: d.color_bg, color: d.color_fg } : null }, d ? d.initials : '');
   }));
   const filled = ['morning', 'afternoon'].map(s => ds[s].filter(x => x != null).length);
-  return h('button', { ...attrs, draggable: canDrag() && filled[0] + filled[1] ? 'true' : null, 'aria-label': `${longDate(date)}: rano ${filled[0]} z 3, popołudnie ${filled[1]} z 3` },
-    h('span', { class: 'yn' }, n), notes.holiday || filled[0] + filled[1] ? [pips('morning'), pips('afternoon')] : null);
+  return h('button', { ...attrs, draggable: canDrag() && filled[0] + filled[1] ? 'true' : null, 'aria-label': `${longDate(date)}${notes.holiday ? ` (${notes.holiday})` : ''}: rano ${filled[0]} z 3, popołudnie ${filled[1]} z 3` },
+    h('span', { class: 'yn' }, n), notes.holiday && h('span', { class: 'yhol' }, notes.holiday), filled[0] + filled[1] ? [pips('morning'), pips('afternoon')] : null);
 }
 
 async function viewYear() {
@@ -645,6 +645,7 @@ function refreshBadge() {
 async function render() {
   const route = (location.hash.replace(/^#\/?/, '') || 'year').split('/')[0];
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === route));
+  document.getElementById('view').dataset.route = route;
   document.getElementById('adminBtn').classList.toggle('on', state.admin);
   await guard(async () => {
     if (route === 'month') await viewMonth();
