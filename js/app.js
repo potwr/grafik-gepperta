@@ -11,7 +11,7 @@ const state = {
 };
 const $view = document.getElementById('view');
 const $sheet = document.getElementById('sheet');
-const SLOT_LABEL = { morning: 'RANO', afternoon: 'POPOŁUDNIE' };
+const SLOT_LABEL = { morning: 'Rano', afternoon: 'Popołudnie' };
 
 /* ---------- drobne klocki ---------- */
 const tag = (doc, extra) => h('span', { class: 'tag', style: { background: doc.color_bg, color: doc.color_fg }, ...extra }, doc.initials);
@@ -55,7 +55,7 @@ function cell(date, slot, room, { editable = false } = {}) {
   const el = h(editable ? 'button' : 'div', {
     class: cls, type: editable ? 'button' : null,
     style: doc ? { background: doc.color_bg, color: doc.color_fg } : null,
-    title: doc ? `${doc.name} · ${SLOT_LABEL[slot]} · Gab ${room}${abs ? ` (${abs.type})` : ''}` : (editable ? 'Dodaj lekarza' : null),
+    title: doc ? `${doc.name} · ${SLOT_LABEL[slot]} · Gabinet ${room}${abs ? ` (${abs.type})` : ''}` : (editable ? 'Dodaj lekarza' : null),
     'aria-label': doc ? `${doc.name}, ${SLOT_LABEL[slot]}, gabinet ${room}` : `Wolne, ${SLOT_LABEL[slot]}, gabinet ${room}`,
   }, doc ? doc.initials : (editable ? '+' : ''));
   if (editable) el.addEventListener('click', () => pickDoctor(date, slot, room));
@@ -63,9 +63,9 @@ function cell(date, slot, room, { editable = false } = {}) {
 }
 
 function gridFor(date, opts) {
-  const kids = [h('div'), ...[1, 2, 3].map(r => h('div', { class: 'hd' }, `Gab ${r}`))];
+  const kids = [h('div'), ...[1, 2, 3].map(r => h('div', { class: 'hd' }, `Gabinet ${r}`))];
   for (const [slot, label] of SLOTS) {
-    kids.push(h('div', { class: 'rl' }, label === 'POPOŁUDNIE' ? 'POP.' : label));
+    kids.push(h('div', { class: 'rl' }, label === 'Popołudnie' ? 'Pop.' : label));
     for (const r of [1, 2, 3]) kids.push(cell(date, slot, r, opts));
   }
   return h('div', { class: 'grid' }, kids);
@@ -196,7 +196,7 @@ async function viewYear() {
 
 /* ---------- szczegóły dnia ---------- */
 function statusLine(doc, date) {
-  const w = whereIs(doc.id, date), parts = w.shifts.map(s => `${SLOT_LABEL[s.slot]} · Gab ${s.room}`);
+  const w = whereIs(doc.id, date), parts = w.shifts.map(s => `${SLOT_LABEL[s.slot]} · Gabinet ${s.room}`);
   if (w.absence) parts.push(w.absence.type + (w.absence.note ? ` (${w.absence.note})` : ''));
   return parts.length ? parts.join(', ') : 'brak wpisu';
 }
@@ -238,13 +238,13 @@ function pickDoctor(date, slot, room) {
   const items = activeDoctors().map(d => {
     const w = whereIs(d.id, date), same = w.shifts.find(s => s.slot === slot && s.room !== room);
     const bad = w.absence || same;
-    const text = same ? `już ${SLOT_LABEL[slot]} · Gab ${same.room}` : w.absence ? w.absence.type : statusLine(d, date);
+    const text = same ? `już ${SLOT_LABEL[slot]} · Gabinet ${same.room}` : w.absence ? w.absence.type : statusLine(d, date);
     return h('button', { type: 'button', class: bad ? 'bad' : '', onclick: () => guard(async () => {
       if (bad && !confirm(`${d.name}: ${text}. Mimo to wpisać?`)) return;
       await api.setShift(date, slot, room, d.id); render(); openDay(date);
     }) }, tag(d), h('span', { class: 'st' }, `${d.name} · ${text}`));
   });
-  sheet(`${shortDate(date)} · ${SLOT_LABEL[slot]} · Gab ${room}`,
+  sheet(`${shortDate(date)} · ${SLOT_LABEL[slot]} · Gabinet ${room}`,
     h('div', { class: 'pick' }, items),
     cur != null && h('button', { class: 'btn danger', type: 'button', onclick: () => guard(async () => { await api.setShift(date, slot, room, null); render(); openDay(date); }) }, 'Wyczyść komórkę'),
     h('button', { class: 'btn', type: 'button', onclick: () => openDay(date) }, '‹ Wstecz'));
@@ -268,7 +268,7 @@ async function viewMe() {
     const d = parseIso(date);
     rows.push(h('button', { class: 'row' + (isWeekend(date) ? ' weekend' : ''), type: 'button', onclick: () => openDay(date), style: { textAlign: 'left' } },
       h('span', { class: 'when' }, `${d.getDate()} ${DOW_SHORT[d.getDay()]}`),
-      h('span', { class: 'what' }, w.shifts.map(s => h('div', null, `${SLOT_LABEL[s.slot]} · Gab ${s.room}`)),
+      h('span', { class: 'what' }, w.shifts.map(s => h('div', null, `${SLOT_LABEL[s.slot]} · Gabinet ${s.room}`)),
         w.absence && h('div', { class: 'muted' }, w.absence.type + (w.absence.note ? ` · ${w.absence.note}` : '')), hol && h('div', { class: 'muted' }, hol))));
   }
   // najbliższa zmiana

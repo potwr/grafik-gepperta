@@ -2,7 +2,7 @@ export const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwi
 export const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
 export const DOW_SHORT = ['Nd', 'Pn', 'Wt', 'Śr', 'Czw', 'Pt', 'Sb'];
 export const DOW_LONG = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
-export const SLOTS = [['morning', 'RANO'], ['afternoon', 'POPOŁUDNIE']];
+export const SLOTS = [['morning', 'Rano'], ['afternoon', 'Popołudnie']];
 export const ABSENCE_TYPES = ['Staż', 'Kurs', 'Urlop', 'ZUS ZLA', 'Odbiór dnia wolnego', 'Blokada', 'Inne'];
 
 const p2 = n => String(n).padStart(2, '0');
