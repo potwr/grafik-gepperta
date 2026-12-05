@@ -206,8 +206,9 @@ async function viewMonth() {
   await api.loadYear(state.year);
   const { year, month } = state, n = daysInMonth(year, month);
   const go = delta => { let m = state.month + delta, y = state.year; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } state.year = y; state.month = m; render(); };
-  const dates = Array.from({ length: n }, (_, i) => iso(year, month, i + 1))
-    .filter(d => !state.onlyMine || !state.me || whereIs(state.me, d).shifts.length || whereIs(state.me, d).absence);
+  const dates = Array.from({ length: n }, (_, i) => iso(year, month, i + 1));
+  const isMine = d => !state.onlyMine || !state.me || whereIs(state.me, d).shifts.length || whereIs(state.me, d).absence;
+  const card = d => { const el = dayCard(d); if (!isMine(d)) el.classList.add('not-mine'); return el; };
   mount(
     !state.me && h('div', { class: 'banner' }, h('span', null, 'Wybierz, kim jesteś, aby widzieć podświetlone swoje zmiany.'),
       h('button', { class: 'btn small primary', type: 'button', onclick: openMePicker }, 'Wybieram')),
@@ -219,8 +220,8 @@ async function viewMonth() {
     h('div', { class: 'bar' },
       h('button', { class: 'btn small', type: 'button', onclick: () => { state.year = now.getFullYear(); state.month = now.getMonth() + 1; render(); } }, 'Dziś'),
       state.me && h('button', { class: 'chip-toggle', type: 'button', 'aria-pressed': String(state.onlyMine), onclick: () => { state.onlyMine = !state.onlyMine; render(); } }, 'Tylko moje')),
-    dates.length ? h('div', { class: 'days' + (state.onlyMine ? '' : ' cal'), style: { '--start': (parseIso(dates[0]).getDay() + 6) % 7 + 1 } },
-      WEEKDAYS.map(w => h('div', { class: 'calwd' }, w)), dates.map(dayCard)) : h('div', { class: 'empty' }, 'Brak Twoich zmian w tym miesiącu.'));
+    dates.some(isMine) ? h('div', { class: 'days cal', style: { '--start': (parseIso(dates[0]).getDay() + 6) % 7 + 1 } },
+      WEEKDAYS.map(w => h('div', { class: 'calwd' }, w)), dates.map(card)) : h('div', { class: 'empty' }, 'Brak Twoich zmian w tym miesiącu.'));
   const today = $view.querySelector('.day.today');
   if (today && !viewMonth.scrolled) { viewMonth.scrolled = true; today.scrollIntoView({ block: 'center' }); }
 }
