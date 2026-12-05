@@ -85,6 +85,26 @@ export async function setShift(date, slot, room, doctorId) {
   putShift(date, slot, room, doctorId);
 }
 
+/**
+ * Kopiuje obsadę (6 komórek) z dnia `src` na dni `targets`; z `move` czyści potem dzień źródłowy.
+ * Obsada celu jest zastępowana w całości (pusta komórka źródła czyści komórkę celu).
+ */
+export async function copyDay(src, targets, { move = false } = {}) {
+  targets = targets.filter(t => t !== src);
+  if (!targets.length) return;
+  const cells = [], day = dayShifts(src);
+  for (const slot of ['morning', 'afternoon']) day[slot].forEach((id, i) => cells.push({ slot, room: i + 1, id }));
+  const rows = targets.flatMap(date => cells.filter(c => c.id != null).map(c => ({ date, slot: c.slot, room: c.room, doctor_id: c.id })));
+  if (rows.length) check(await sb.from('shifts').upsert(rows, { onConflict: 'date,slot,room' }));
+  for (const c of cells.filter(c => c.id == null))
+    check(await sb.from('shifts').delete().in('date', targets).eq('slot', c.slot).eq('room', c.room));
+  for (const date of targets) for (const c of cells) putShift(date, c.slot, c.room, c.id);
+  if (move) {
+    check(await sb.from('shifts').delete().eq('date', src));
+    for (const c of cells) putShift(src, c.slot, c.room, null);
+  }
+}
+
 export async function setAbsences(doctorId, dates, type, note = null) {
   if (!dates.length) return;
   if (type == null) {

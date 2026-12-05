@@ -47,6 +47,103 @@ function openMePicker() {
     state.me && h('button', { class: 'btn', type: 'button', onclick: () => { state.me = null; store.set('me', ''); refreshMeButton(); $sheet.close(); render(); } }, 'Wyczyść wybór'));
 }
 
+/* ---------- kopiowanie i przenoszenie dni (admin) ---------- */
+const hasShifts = date => { const ds = dayShifts(date); return [...ds.morning, ...ds.afternoon].some(x => x != null); };
+/** Przeciąganie myszką tylko tam, gdzie jest mysz; na telefonie zostaje kopiowanie na zakres dat. */
+const canDrag = () => state.admin && matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/** Jak render(), ale zostaje w tym samym miejscu strony (widok roczny sam przewija do bieżącego miesiąca). */
+async function rerender() {
+  const y = window.scrollY;
+  await render();
+  requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
+}
+
+/** Ostrzeżenia przed wpisaniem obsady z `src` w dni `targets`. */
+function copyWarnings(src, targets) {
+  const out = [], day = dayShifts(src), ids = [...day.morning, ...day.afternoon].filter(x => x != null);
+  const filled = targets.filter(hasShifts).length;
+  if (filled) out.push(targets.length === 1 ? 'W tym dniu jest już obsada, zostanie zastąpiona.' : `W ${filled} z tych dni jest już obsada, zostanie zastąpiona.`);
+  const off = targets.reduce((n, t) => n + ids.filter(id => dayAbsences(t).has(id)).length, 0);
+  if (off) out.push(`Wpisy na lekarzy ze statusem (urlop, staż…) w dniu docelowym: ${off}.`);
+  const odd = targets.filter(t => isWeekend(t) || dayNotes(t).holiday).length;
+  if (odd) out.push(targets.length === 1 ? 'To weekend lub święto.' : `${odd} z tych dni to weekend lub święto.`);
+  return out;
+}
+
+async function loadYearsOf(...dates) { for (const y of new Set(dates.map(d => +d.slice(0, 4)))) await api.loadYear(y); }
+
+/** Po upuszczeniu dnia na inny: pytanie, czy przenieść, czy skopiować. */
+async function openMoveCopy(src, tgt) {
+  await guard(() => loadYearsOf(src, tgt));
+  const warns = copyWarnings(src, [tgt]);
+  const run = move => guard(async () => {
+    await api.copyDay(src, [tgt], { move });
+    $sheet.close(); await rerender();
+    toast(`${move ? 'Przeniesiono' : 'Skopiowano'}: ${shortDate(src)} → ${shortDate(tgt)}`);
+  });
+  sheet(`${shortDate(src)} → ${shortDate(tgt)}`,
+    h('p', { class: 'muted' }, `Obsada z dnia ${longDate(src)} na ${longDate(tgt)}.`),
+    gridFor(src),
+    warns.map(w => h('div', { class: 'banner warn' }, w)),
+    h('div', { class: 'inline' },
+      h('button', { class: 'btn primary', type: 'button', style: { flex: 1 }, onclick: () => run(false) }, 'Kopiuj'),
+      h('button', { class: 'btn', type: 'button', style: { flex: 1 }, onclick: () => run(true) }, 'Przenieś')),
+    h('button', { class: 'btn', type: 'button', onclick: () => $sheet.close() }, 'Anuluj'));
+}
+
+/** Kopiowanie obsady jednego dnia na zakres dat (bez weekendów i świąt). */
+function openCopyRange(date) {
+  sheet('Kopiuj dzień na zakres dat',
+    h('form', { class: 'form', onsubmit: e => { e.preventDefault(); guard(async () => {
+      const x = new FormData(e.target), src = x.get('src'), from = x.get('from'), to = x.get('to') || from;
+      if (to < from) throw new Error('Data końcowa jest przed początkową');
+      await loadYearsOf(src, from, to);
+      if (!hasShifts(src)) throw new Error(`${shortDate(src)}: ten dzień nie ma obsady, nie ma czego kopiować`);
+      const dates = (await workdaysBetween(from, to)).filter(d => d !== src);
+      if (!dates.length) throw new Error('W tym zakresie nie ma dni roboczych');
+      const warns = copyWarnings(src, dates);
+      if (!confirm([`Skopiować obsadę z ${shortDate(src)} na ${dates.length} dni roboczych (bez weekendów i świąt)?`, ...warns].join('\n\n'))) return;
+      await api.copyDay(src, dates);
+      $sheet.close(); await rerender(); toast(`Skopiowano na ${dates.length} dni`);
+    }); } },
+      h('label', { class: 'f' }, 'Kopiuj z dnia', h('input', { type: 'date', name: 'src', required: true, value: date })),
+      h('div', { class: 'inline' },
+        h('label', { class: 'f', style: { flex: 1 } }, 'Na dni od', h('input', { type: 'date', name: 'from', required: true, value: addDays(date, 1) })),
+        h('label', { class: 'f', style: { flex: 1 } }, 'do', h('input', { type: 'date', name: 'to' }))),
+      h('p', { class: 'muted' }, 'Weekendy i święta są pomijane. Obsada w dniach docelowych zostanie zastąpiona.'),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Kopiuj')),
+    h('button', { class: 'btn', type: 'button', onclick: () => openDay(date) }, '‹ Wstecz'));
+}
+
+/** Przeciąganie dni (widok miesiąca i roczny): delegacja zdarzeń na #view, bo widoki są przebudowywane. */
+function initDragDrop() {
+  let src = null, over = null;
+  const dayEl = e => e.target.closest?.('[data-date]');
+  const unmark = () => { over?.classList.remove('drop-target'); over = null; };
+  $view.addEventListener('dragstart', e => {
+    const el = dayEl(e);
+    if (!el || el.getAttribute('draggable') !== 'true') return;
+    src = el.dataset.date;
+    e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', src);
+    requestAnimationFrame(() => el.classList.add('dragging'));
+  });
+  $view.addEventListener('dragover', e => {
+    const el = dayEl(e);
+    if (!src || !el || el.dataset.date === src) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+    if (el !== over) { unmark(); over = el; el.classList.add('drop-target'); }
+  });
+  $view.addEventListener('drop', e => {
+    const el = dayEl(e), from = src;
+    unmark();
+    if (!from || !el || el.dataset.date === from) return;
+    e.preventDefault();
+    openMoveCopy(from, el.dataset.date);
+  });
+  $view.addEventListener('dragend', () => { src = null; unmark(); $view.querySelector('.dragging')?.classList.remove('dragging'); });
+}
+
 /* ---------- widok miesiąca ---------- */
 function cell(date, slot, room, { editable = false } = {}) {
   const id = dayShifts(date)[slot][room - 1], doc = id != null ? db.byId.get(id) : null;
@@ -77,11 +174,11 @@ function dayCard(date) {
   const compact = empty && (isWeekend(date) || notes.holiday);
   return h('button', {
     class: ['day', isWeekend(date) && 'weekend', notes.holiday && 'holiday', compact && 'compact', date === todayIso() && 'today'].filter(Boolean).join(' '),
-    type: 'button', dataset: { date }, onclick: () => openDay(date),
+    type: 'button', dataset: { date }, onclick: () => openDay(date), draggable: canDrag() && !empty ? 'true' : null,
     'aria-label': `Szczegóły dnia ${longDate(date)}`,
   },
     h('div', { class: 'day-head' }, h('span', { class: 'dnum' }, d.getDate()), h('span', { class: 'dow' }, DOW_SHORT[d.getDay()]),
-      notes.holiday ? h('span', { class: 'hol' }, notes.holiday) : compact && h('span', { class: 'none' }, 'brak zmian')),
+      notes.holiday ? h('span', { class: 'hol' }, notes.holiday) : compact && !isWeekend(date) && h('span', { class: 'none' }, 'brak zmian')),
     !compact && gridFor(date),
     notes.comment && h('div', { class: 'note' }, notes.comment),
     mine && h('div', { class: 'mystatus' }, `Ty: ${mine.type}`));
@@ -134,7 +231,7 @@ const absShort = t => ({ 'Odbiór dnia wolnego': 'Odb', 'ZUS ZLA': 'ZLA', 'Bloka
 function yearDay(date, docId) {
   const n = +date.slice(8), notes = dayNotes(date), ds = dayShifts(date);
   const cls = ['ycell', isWeekend(date) && 'weekend', notes.holiday && 'holiday', date === todayIso() && 'today'].filter(Boolean).join(' ');
-  const attrs = { class: cls, type: 'button', onclick: () => openDay(date) };
+  const attrs = { class: cls, type: 'button', dataset: { date }, onclick: () => openDay(date) };
   if (docId) {
     const doc = db.byId.get(docId), w = whereIs(docId, date);
     const parts = [];
@@ -148,7 +245,7 @@ function yearDay(date, docId) {
     return h('i', { class: d ? 'ini' : 'ini none', style: d ? { background: d.color_bg, color: d.color_fg } : null }, d ? d.initials : '');
   }));
   const filled = ['morning', 'afternoon'].map(s => ds[s].filter(x => x != null).length);
-  return h('button', { ...attrs, 'aria-label': `${longDate(date)}: rano ${filled[0]} z 3, popołudnie ${filled[1]} z 3` },
+  return h('button', { ...attrs, draggable: canDrag() && filled[0] + filled[1] ? 'true' : null, 'aria-label': `${longDate(date)}: rano ${filled[0]} z 3, popołudnie ${filled[1]} z 3` },
     h('span', { class: 'yn' }, n), notes.holiday || filled[0] + filled[1] ? [pips('morning'), pips('afternoon')] : null);
 }
 
@@ -177,11 +274,7 @@ async function viewYear() {
       h('button', { class: 'btn', type: 'button', onclick: () => { state.year--; render(); }, 'aria-label': 'Poprzedni rok' }, '‹'),
       h('h2', null, String(year)),
       h('button', { class: 'btn', type: 'button', onclick: () => { state.year++; render(); }, 'aria-label': 'Następny rok' }, '›')),
-    h('div', { class: 'bar' },
-      h('label', { class: 'f', style: { flex: 1 } }, 'Pokaż',
-        h('select', { onchange: e => { state.yearDoctor = e.target.value; render(); } },
-          h('option', { value: 'all', selected: !docId }, 'Wszyscy: obsadzone zmiany'),
-          activeDoctors().map(d => h('option', { value: d.id, selected: d.id === docId }, `${d.initials} · ${d.name}`))))),
+    yearPicker(docId),
     h('p', { class: 'muted ylegend' }, docId
       ? 'R = rano, P = popołudnie, cyfra = gabinet. Inne napisy to status (staż, urlop…).'
       : 'Górny rząd: zmiana rano, dolny: popołudnie. Kolejność to gabinety 1, 2, 3; przerywana ramka = wolne miejsce.'),
@@ -192,6 +285,28 @@ async function viewYear() {
     const peek = 72, topbar = document.querySelector('.topbar').offsetHeight;
     window.scrollTo(0, cur ? Math.max(0, cur.getBoundingClientRect().top + window.scrollY - topbar - peek) : 0);
   });
+}
+
+/* własna lista wyboru "Pokaż" (zamiast systemowego selecta) */
+function yearPicker(docId) {
+  const opts = [{ id: null, label: 'Wszyscy', sub: 'obsadzone zmiany' }, ...activeDoctors().map(d => ({ id: d.id, doc: d, label: d.name }))];
+  const cur = opts.find(o => o.id === docId) || opts[0];
+  const face = (o, bare) => [o.doc ? tag(o.doc) : (!bare && h('span', { class: 'tag all' }, '∗')), h('span', { class: 'pk-name' }, o.label, o.sub && h('small', null, o.sub))];
+  const list = h('div', { class: 'pk-list', role: 'listbox', hidden: true },
+    opts.map(o => h('button', { type: 'button', role: 'option', class: 'pk-opt', 'aria-selected': String(o.id === cur.id), onclick: () => { state.yearDoctor = o.id == null ? 'all' : String(o.id); render(); } }, face(o))));
+  const btn = h('button', { type: 'button', class: 'pk-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false' },
+    h('span', { class: 'pk-lbl' }, 'Pokaż'), face(cur, true), h('span', { class: 'pk-chev', 'aria-hidden': 'true' }, '▾'));
+  const root = h('div', { class: 'pk' }, btn, list);
+  const close = () => { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', away, true); };
+  const away = e => { if (!root.contains(e.target)) close(); };
+  btn.onclick = () => {
+    if (!list.hidden) return close();
+    list.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', away, true);
+    list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  };
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); btn.focus(); } });
+  return root;
 }
 
 /* ---------- szczegóły dnia ---------- */
@@ -227,6 +342,7 @@ function openDay(date) {
       : notes.comment && h('div', { class: 'note' }, notes.comment),
     h('div', null, h('h3', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'Gdzie są lekarze'),
       h('div', { class: 'who' }, rows)),
+    admin && h('button', { class: 'btn', type: 'button', onclick: () => openCopyRange(date) }, 'Kopiuj ten dzień na zakres dat…'),
     h('div', { class: 'inline' },
       h('button', { class: 'btn', type: 'button', onclick: () => openDay(addDays(date, -1)) }, '‹ Poprzedni'),
       h('button', { class: 'btn', type: 'button', onclick: () => openDay(addDays(date, 1)) }, 'Następny ›')));
@@ -522,6 +638,7 @@ async function init() {
   document.getElementById('meBtn').addEventListener('click', openMePicker);
   document.getElementById('adminBtn').addEventListener('click', openAdmin);
   window.addEventListener('hashchange', render);
+  initDragDrop();
   await guard(api.loadBase);
   if (state.me && !db.byId.has(state.me)) state.me = null;
   refreshMeButton();

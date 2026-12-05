@@ -5,6 +5,7 @@ Aplikacja webowa do grafiku zmian (RANO/POPOŁUDNIE, 3 gabinety). Czysty HTML/CS
 ## Jak to działa
 - **Odczyt jest publiczny** (każdy z linkiem). Lekarz wybiera „Kim jestem” i widzi swój grafik.
 - **Edycja tylko dla admina** (login + hasło). Konto admina musi być wpisane do tabeli `admins`.
+- **Kopiowanie dni (admin):** na komputerze przeciągnij dzień na inny (widok Rok lub Miesiąc) i wybierz Kopiuj albo Przenieś. W szczegółach dnia przycisk „Kopiuj ten dzień na zakres dat” wkleja obsadę na dni robocze (bez weekendów i świąt). Kopiowana jest obsada 6 komórek; statusy (urlop, staż…) i komentarze zostają bez zmian.
 - **Wnioski** lekarzy (staż, urlop, blokada…) trafiają do skrzynki jako oczekujące; admin zatwierdza, a status wpisuje się do grafiku. Formularz wymaga kodu zespołu (Panel admina → Kod zespołu).
 
 ## Pliki
