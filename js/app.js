@@ -1,0 +1,423 @@
+import * as api from './api.js';
+import { db, dayShifts, dayAbsences, dayNotes, whereIs, substituteFor, countShifts } from './api.js';
+import { h, toast, store, MONTHS, DOW_SHORT, SLOTS, ABSENCE_TYPES, iso, isoOf, parseIso, daysInMonth,
+  todayIso, isWeekend, addDays, longDate, shortDate } from './util.js';
+
+const now = new Date();
+const state = {
+  me: Number(store.get('me')) || null,
+  year: now.getFullYear(), month: now.getMonth() + 1,
+  onlyMine: false, admin: false, summaryYear: now.getFullYear(), summaryDoctor: null, pending: 0,
+};
+const $view = document.getElementById('view');
+const $sheet = document.getElementById('sheet');
+const SLOT_LABEL = { morning: 'RANO', afternoon: 'POPOŁUDNIE' };
+
+/* ---------- drobne klocki ---------- */
+const tag = (doc, extra) => h('span', { class: 'tag', style: { background: doc.color_bg, color: doc.color_fg }, ...extra }, doc.initials);
+const activeDoctors = () => db.doctors.filter(d => d.active);
+const loading = () => h('div', { class: 'loading' }, 'Ładowanie…');
+
+function sheet(title, ...body) {
+  $sheet.replaceChildren(h('div', { class: 'sheet' },
+    h('div', { class: 'sheet-head' }, h('h3', null, title),
+      h('button', { class: 'btn small', type: 'button', onclick: () => $sheet.close() }, 'Zamknij')),
+    h('div', { class: 'sheet-body' }, ...body)));
+  if (!$sheet.open) $sheet.showModal();
+}
+$sheet.addEventListener('click', e => { if (e.target === $sheet) $sheet.close(); });
+
+async function guard(fn) {
+  try { return await fn(); } catch (e) { console.error(e); toast(e.message || 'Coś poszło nie tak', true); }
+}
+
+/* ---------- kto jest kim ---------- */
+function refreshMeButton() {
+  const btn = document.getElementById('meBtn'), me = db.byId.get(state.me);
+  btn.textContent = me ? me.initials : 'Kim jestem?';
+  btn.classList.toggle('set', !!me);
+}
+function openMePicker() {
+  sheet('Kim jesteś?',
+    h('p', { class: 'muted' }, 'Wybór zostanie zapamiętany w tej przeglądarce. Dzięki niemu Twoje zmiany są podświetlone i widzisz swój grafik.'),
+    h('div', { class: 'pick' }, activeDoctors().map(d => h('button', { type: 'button', onclick: () => { state.me = d.id; store.set('me', d.id); refreshMeButton(); $sheet.close(); render(); } },
+      tag(d), h('span', { class: 'st' }, d.name)))),
+    state.me && h('button', { class: 'btn', type: 'button', onclick: () => { state.me = null; store.set('me', ''); refreshMeButton(); $sheet.close(); render(); } }, 'Wyczyść wybór'));
+}
+
+/* ---------- widok miesiąca ---------- */
+function cell(date, slot, room, { editable = false } = {}) {
+  const id = dayShifts(date)[slot][room - 1], doc = id != null ? db.byId.get(id) : null;
+  const abs = doc && dayAbsences(date).get(doc.id);
+  const cls = ['cell', !doc && 'empty-cell', doc && doc.id === state.me && 'me', abs && 'gone', editable && 'editable'].filter(Boolean).join(' ');
+  const el = h(editable ? 'button' : 'div', {
+    class: cls, type: editable ? 'button' : null,
+    style: doc ? { background: doc.color_bg, color: doc.color_fg } : null,
+    title: doc ? `${doc.name} · ${SLOT_LABEL[slot]} · Gab ${room}${abs ? ` (${abs.type})` : ''}` : (editable ? 'Dodaj lekarza' : null),
+    'aria-label': doc ? `${doc.name}, ${SLOT_LABEL[slot]}, gabinet ${room}` : `Wolne, ${SLOT_LABEL[slot]}, gabinet ${room}`,
+  }, doc ? doc.initials : (editable ? '+' : ''));
+  if (editable) el.addEventListener('click', () => pickDoctor(date, slot, room));
+  return el;
+}
+
+function gridFor(date, opts) {
+  const kids = [h('div'), ...[1, 2, 3].map(r => h('div', { class: 'hd' }, `Gab ${r}`))];
+  for (const [slot, label] of SLOTS) {
+    kids.push(h('div', { class: 'rl' }, label === 'POPOŁUDNIE' ? 'POP.' : label));
+    for (const r of [1, 2, 3]) kids.push(cell(date, slot, r, opts));
+  }
+  return h('div', { class: 'grid' }, kids);
+}
+
+function dayCard(date) {
+  const d = parseIso(date), notes = dayNotes(date), mine = state.me && dayAbsences(date).get(state.me);
+  const ds = dayShifts(date), empty = ![...ds.morning, ...ds.afternoon].some(x => x != null);
+  const compact = empty && (isWeekend(date) || notes.holiday);
+  return h('button', {
+    class: ['day', isWeekend(date) && 'weekend', notes.holiday && 'holiday', compact && 'compact', date === todayIso() && 'today'].filter(Boolean).join(' '),
+    type: 'button', dataset: { date }, onclick: () => openDay(date),
+    'aria-label': `Szczegóły dnia ${longDate(date)}`,
+  },
+    h('div', { class: 'day-head' }, h('span', { class: 'dnum' }, d.getDate()), h('span', { class: 'dow' }, DOW_SHORT[d.getDay()]),
+      notes.holiday ? h('span', { class: 'hol' }, notes.holiday) : compact && h('span', { class: 'none' }, 'brak zmian')),
+    !compact && gridFor(date),
+    notes.comment && h('div', { class: 'note' }, notes.comment),
+    mine && h('div', { class: 'mystatus' }, `Ty: ${mine.type}`));
+}
+
+async function viewMonth() {
+  $view.replaceChildren(loading());
+  await api.loadYear(state.year);
+  const { year, month } = state, n = daysInMonth(year, month);
+  const go = delta => { let m = state.month + delta, y = state.year; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } state.year = y; state.month = m; render(); };
+  const dates = Array.from({ length: n }, (_, i) => iso(year, month, i + 1))
+    .filter(d => !state.onlyMine || !state.me || whereIs(state.me, d).shifts.length || whereIs(state.me, d).absence);
+  $view.replaceChildren(
+    !state.me && h('div', { class: 'banner' }, h('span', null, 'Wybierz, kim jesteś, aby widzieć podświetlone swoje zmiany.'),
+      h('button', { class: 'btn small primary', type: 'button', onclick: openMePicker }, 'Wybieram')),
+    h('div', { class: 'bar' },
+      h('button', { class: 'btn', type: 'button', onclick: () => go(-1), 'aria-label': 'Poprzedni miesiąc' }, '‹'),
+      h('h2', null, `${MONTHS[month - 1]} ${year}`),
+      h('button', { class: 'btn', type: 'button', onclick: () => go(1), 'aria-label': 'Następny miesiąc' }, '›')),
+    h('div', { class: 'bar' },
+      h('button', { class: 'btn small', type: 'button', onclick: () => { state.year = now.getFullYear(); state.month = now.getMonth() + 1; render(); } }, 'Dziś'),
+      state.me && h('button', { class: 'chip-toggle', type: 'button', 'aria-pressed': String(state.onlyMine), onclick: () => { state.onlyMine = !state.onlyMine; render(); } }, 'Tylko moje')),
+    dates.length ? h('div', { class: 'days' }, dates.map(dayCard)) : h('div', { class: 'empty' }, 'Brak Twoich zmian w tym miesiącu.'));
+  const today = $view.querySelector('.day.today');
+  if (today && !viewMonth.scrolled) { viewMonth.scrolled = true; today.scrollIntoView({ block: 'center' }); }
+}
+
+/* ---------- szczegóły dnia ---------- */
+function statusLine(doc, date) {
+  const w = whereIs(doc.id, date), parts = w.shifts.map(s => `${SLOT_LABEL[s.slot]} · Gab ${s.room}`);
+  if (w.absence) parts.push(w.absence.type + (w.absence.note ? ` (${w.absence.note})` : ''));
+  return parts.length ? parts.join(', ') : 'brak wpisu';
+}
+
+function openDay(date) {
+  const notes = dayNotes(date), admin = state.admin;
+  const docs = activeDoctors().map(d => ({ d, w: whereIs(d.id, date) }));
+  const rank = x => (x.w.shifts.length ? 0 : x.w.absence ? 1 : 2);
+  docs.sort((a, b) => rank(a) - rank(b));
+  const rows = docs.map(({ d, w }) => {
+    const first = w.shifts[0], sub = first && d.hierarchy_pos != null ? substituteFor(d.id, date, first.slot) : null;
+    const select = admin && h('select', { 'aria-label': `Status ${d.initials}`, onchange: e => guard(async () => {
+      await api.setAbsences(d.id, [date], e.target.value || null); render(); openDay(date);
+    }) },
+      h('option', { value: '' }, '— status —'),
+      ABSENCE_TYPES.map(t => h('option', { value: t, selected: w.absence?.type === t }, t)));
+    return h('div', { class: 'who-row' + (w.absence ? ' off' : '') },
+      tag(d),
+      h('div', { class: 'st' }, statusLine(d, date), sub && h('div', { class: 'sub' }, `zastępstwo: ${sub.initials}`)),
+      select);
+  });
+  sheet(longDate(date),
+    notes.holiday && h('div', { class: 'banner warn' }, notes.holiday),
+    gridFor(date, { editable: admin }),
+    admin
+      ? h('label', { class: 'f' }, 'Komentarz dnia', h('input', { type: 'text', value: notes.comment || '', maxlength: 200,
+        onchange: e => guard(async () => { await api.setNote(date, 'comment', e.target.value.trim()); render(); toast('Zapisano komentarz'); }) }))
+      : notes.comment && h('div', { class: 'note' }, notes.comment),
+    h('div', null, h('h3', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'Gdzie są lekarze'),
+      h('div', { class: 'who' }, rows)),
+    h('div', { class: 'inline' },
+      h('button', { class: 'btn', type: 'button', onclick: () => openDay(addDays(date, -1)) }, '‹ Poprzedni'),
+      h('button', { class: 'btn', type: 'button', onclick: () => openDay(addDays(date, 1)) }, 'Następny ›')));
+  const y = +date.slice(0, 4); if (!db.years.has(y)) api.loadYear(y).then(() => openDay(date));
+}
+
+function pickDoctor(date, slot, room) {
+  const cur = dayShifts(date)[slot][room - 1];
+  const items = activeDoctors().map(d => {
+    const w = whereIs(d.id, date), same = w.shifts.find(s => s.slot === slot && s.room !== room);
+    const bad = w.absence || same;
+    const text = same ? `już ${SLOT_LABEL[slot]} · Gab ${same.room}` : w.absence ? w.absence.type : statusLine(d, date);
+    return h('button', { type: 'button', class: bad ? 'bad' : '', onclick: () => guard(async () => {
+      if (bad && !confirm(`${d.name}: ${text}. Mimo to wpisać?`)) return;
+      await api.setShift(date, slot, room, d.id); render(); openDay(date);
+    }) }, tag(d), h('span', { class: 'st' }, `${d.name} · ${text}`));
+  });
+  sheet(`${shortDate(date)} · ${SLOT_LABEL[slot]} · Gab ${room}`,
+    h('div', { class: 'pick' }, items),
+    cur != null && h('button', { class: 'btn danger', type: 'button', onclick: () => guard(async () => { await api.setShift(date, slot, room, null); render(); openDay(date); }) }, 'Wyczyść komórkę'),
+    h('button', { class: 'btn', type: 'button', onclick: () => openDay(date) }, '‹ Wstecz'));
+}
+
+/* ---------- mój grafik ---------- */
+async function viewMe() {
+  const me = db.byId.get(state.me);
+  if (!me) { $view.replaceChildren(h('div', { class: 'empty' }, 'Wybierz, kim jesteś.', h('div', null, h('button', { class: 'btn primary', type: 'button', onclick: openMePicker }, 'Wybieram')))); return; }
+  $view.replaceChildren(loading());
+  await api.loadYear(state.year);
+  const { year, month } = state, n = daysInMonth(year, month);
+  const go = delta => { let m = state.month + delta, y = state.year; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } state.year = y; state.month = m; render(); };
+  const rows = [];
+  let mShifts = 0, aShifts = 0, offDays = 0;
+  for (let i = 1; i <= n; i++) {
+    const date = iso(year, month, i), w = whereIs(me.id, date), hol = dayNotes(date).holiday;
+    if (!w.shifts.length && !w.absence) continue;
+    w.shifts.forEach(s => { s.slot === 'morning' ? mShifts++ : aShifts++; });
+    if (w.absence) offDays++;
+    const d = parseIso(date);
+    rows.push(h('button', { class: 'row' + (isWeekend(date) ? ' weekend' : ''), type: 'button', onclick: () => openDay(date), style: { textAlign: 'left' } },
+      h('span', { class: 'when' }, `${d.getDate()} ${DOW_SHORT[d.getDay()]}`),
+      h('span', { class: 'what' }, w.shifts.map(s => h('div', null, `${SLOT_LABEL[s.slot]} · Gab ${s.room}`)),
+        w.absence && h('div', { class: 'muted' }, w.absence.type + (w.absence.note ? ` · ${w.absence.note}` : '')), hol && h('div', { class: 'muted' }, hol))));
+  }
+  // najbliższa zmiana
+  const t = todayIso(); let next = null;
+  for (let k = 0; k < 120 && !next; k++) { const dt = addDays(t, k); if (db.years.has(+dt.slice(0, 4)) && whereIs(me.id, dt).shifts.length) next = dt; }
+  $view.replaceChildren(
+    h('div', { class: 'bar' },
+      h('button', { class: 'btn', type: 'button', onclick: () => go(-1), 'aria-label': 'Poprzedni miesiąc' }, '‹'),
+      h('h2', null, `${me.name}`, h('div', { class: 'muted', style: { fontSize: '.9rem', fontWeight: 500 } }, `${MONTHS[month - 1]} ${year}`)),
+      h('button', { class: 'btn', type: 'button', onclick: () => go(1), 'aria-label': 'Następny miesiąc' }, '›')),
+    h('div', { class: 'kpis' },
+      h('div', { class: 'kpi' }, h('b', null, mShifts), h('span', null, 'zmian rano')),
+      h('div', { class: 'kpi' }, h('b', null, aShifts), h('span', null, 'zmian po południu')),
+      h('div', { class: 'kpi' }, h('b', null, offDays), h('span', null, 'dni poza pracą/status')),
+      next && h('div', { class: 'kpi' }, h('b', null, shortDate(next)), h('span', null, 'najbliższa zmiana'))),
+    rows.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'empty' }, 'Brak wpisów w tym miesiącu.'));
+}
+
+/* ---------- podsumowanie ---------- */
+async function viewSummary() {
+  $view.replaceChildren(loading());
+  const years = new Set([2026, 2027, now.getFullYear()]);
+  await Promise.all([...years].map(api.loadYear));
+  const counts = countShifts();
+  const resid = activeDoctors().filter(d => db.quotas.has(d.id));
+  const sums = id => { let m = 0, a = 0; for (const v of (counts.get(id) || new Map()).values()) { m += v.morning; a += v.afternoon; } return { m, a }; };
+  const num = (v, signed) => h('td', { class: signed ? (v < 0 ? 'neg' : 'pos') : null }, v);
+  const body = resid.map(d => {
+    const q = db.quotas.get(d.id), s = sums(d.id);
+    const kor = db.adjustments.filter(a => a.doctor_id === d.id).reduce((x, a) => x + a.morning + a.afternoon, 0);
+    const claimed = q.claimed_morning + q.claimed_afternoon;
+    const left = q.program_morning + q.program_afternoon - (s.m + s.a + kor + claimed);
+    return h('tr', { class: 'clickable', onclick: () => { state.summaryDoctor = d.id; render(); } },
+      h('td', null, tag(d)), h('td', null, `${q.program_morning} / ${q.program_afternoon}`), h('td', null, `${s.m} / ${s.a}`),
+      num(q.program_morning - s.m, true), num(q.program_afternoon - s.a, true), h('td', null, claimed), h('td', null, kor), num(left, true));
+  });
+  const sel = state.summaryDoctor && db.byId.get(state.summaryDoctor);
+  let detail = null;
+  if (sel) {
+    const per = counts.get(sel.id) || new Map(), y = state.summaryYear;
+    detail = h('div', { class: 'cardx' },
+      h('div', { class: 'bar' }, h('h3', { style: { margin: 0, flex: 1 } }, `${sel.name}: miesiące`),
+        h('div', { class: 'inline' }, [2024, 2025, 2026, 2027].map(yy => h('button', { class: 'chip-toggle', type: 'button', 'aria-pressed': String(yy === y), onclick: () => { state.summaryYear = yy; render(); } }, yy)))),
+      h('div', { class: 'table-wrap' }, h('table', null,
+        h('thead', null, h('tr', null, ['Miesiąc', 'Rano', 'Popołudnie', 'Razem'].map(t => h('th', null, t)))),
+        h('tbody', null, MONTHS.map((mn, i) => { const v = per.get(y * 100 + i + 1) || { morning: 0, afternoon: 0 };
+          return h('tr', null, h('td', null, mn), h('td', null, v.morning), h('td', null, v.afternoon), h('td', null, v.morning + v.afternoon)); })))));
+  }
+  $view.replaceChildren(
+    h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Podsumowanie zmian')),
+    h('p', { class: 'muted' }, 'Program, wyrobione (łącznie z historią sprzed aplikacji), pozostało oraz dni do odbioru. Kliknij lekarza, aby zobaczyć miesiące.'),
+    h('div', { class: 'table-wrap' }, h('table', null,
+      h('thead', null, h('tr', null, ['Lekarz', 'Program R/P', 'Wyrobione R/P', 'Zostało R', 'Zostało P', 'Do odbioru', 'Korekta', 'Zostało łącznie'].map(t => h('th', null, t)))),
+      h('tbody', null, body))),
+    detail && h('div', { style: { height: '12px' } }), detail);
+}
+
+/* ---------- wnioski ---------- */
+async function viewRequests() {
+  const types = ABSENCE_TYPES;
+  const code = store.get('teamCode') || '';
+  const form = h('form', { class: 'form cardx', onsubmit: e => { e.preventDefault(); guard(async () => {
+    const f = new FormData(e.target), doctorId = Number(f.get('doctor'));
+    await api.submitRequest({ code: f.get('code').trim(), doctorId, type: f.get('type'), from: f.get('from'), to: f.get('to') || f.get('from'), note: f.get('note') });
+    store.set('teamCode', f.get('code').trim()); e.target.reset(); toast('Wniosek wysłany. Admin go rozpatrzy.');
+    if (state.admin) render();
+  }); } },
+    h('h3', null, 'Nowy wniosek grafikowy'),
+    h('label', { class: 'f' }, 'Kim jesteś', h('select', { name: 'doctor', required: true },
+      h('option', { value: '' }, 'wybierz…'), activeDoctors().map(d => h('option', { value: d.id, selected: d.id === state.me }, `${d.initials} · ${d.name}`)))),
+    h('label', { class: 'f' }, 'Czego dotyczy', h('select', { name: 'type', required: true }, types.map(t => h('option', { value: t }, t)))),
+    h('div', { class: 'inline' },
+      h('label', { class: 'f', style: { flex: 1 } }, 'Od', h('input', { type: 'date', name: 'from', required: true })),
+      h('label', { class: 'f', style: { flex: 1 } }, 'Do (opcjonalnie)', h('input', { type: 'date', name: 'to' }))),
+    h('label', { class: 'f' }, 'Uwagi', h('textarea', { name: 'note', rows: 3, maxlength: 500, placeholder: 'np. staż w szpitalu X, kurs, ważna sprawa…' })),
+    h('label', { class: 'f' }, 'Kod zespołu', h('input', { name: 'code', type: 'text', value: code, required: true, autocomplete: 'off', placeholder: 'dostaniesz go od administratora' })),
+    h('button', { class: 'btn primary', type: 'submit' }, 'Wyślij wniosek'));
+  $view.replaceChildren(h('div', { class: 'bar' }, h('h2', { style: { textAlign: 'left' } }, 'Wnioski')), form);
+  if (state.admin) {
+    const list = await api.listRequests();
+    state.pending = list.filter(r => r.status === 'pending').length; refreshBadge();
+    $view.append(h('h3', null, 'Skrzynka wniosków'), list.length
+      ? h('div', { class: 'list' }, list.map(requestRow))
+      : h('div', { class: 'empty' }, 'Brak wniosków.'));
+  }
+}
+
+function requestRow(r) {
+  const d = db.byId.get(r.doctor_id), pending = r.status === 'pending';
+  const range = r.date_from === r.date_to ? shortDate(r.date_from) : `${shortDate(r.date_from)} – ${shortDate(r.date_to)}`;
+  return h('div', { class: 'row', style: { flexWrap: 'wrap' } },
+    d ? tag(d) : '?', h('div', { class: 'what' }, h('b', null, `${r.type} · ${range}`), r.note && h('div', { class: 'muted' }, r.note),
+      !pending && h('div', { class: 'muted' }, r.status === 'approved' ? 'zatwierdzony' : 'odrzucony')),
+    pending && h('div', { class: 'inline' },
+      h('button', { class: 'btn small primary', type: 'button', onclick: () => guard(() => approveRequest(r)) }, 'Zatwierdź'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => guard(async () => { await api.setRequestStatus(r.id, 'rejected'); render(); }) }, 'Odrzuć')));
+}
+
+async function workdaysBetween(from, to) {
+  const out = [];
+  for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) await api.loadYear(y);
+  for (let d = from; d <= to; d = addDays(d, 1)) if (!isWeekend(d) && !dayNotes(d).holiday) out.push(d);
+  return out;
+}
+async function approveRequest(r) {
+  const dates = await workdaysBetween(r.date_from, r.date_to);
+  if (!confirm(`Wpisać "${r.type}" w ${dates.length} dni roboczych (bez weekendów i świąt)?`)) return;
+  await api.setAbsences(r.doctor_id, dates, r.type, r.note || null);
+  await api.setRequestStatus(r.id, 'approved'); toast('Zatwierdzono i wpisano do grafiku'); render();
+}
+
+/* ---------- admin ---------- */
+function openAdmin() {
+  if (!state.admin) {
+    sheet('Logowanie administratora',
+      h('form', { class: 'form', onsubmit: e => { e.preventDefault(); guard(async () => {
+        const f = new FormData(e.target); await api.signIn(f.get('login'), f.get('password')); $sheet.close(); toast('Zalogowano');
+      }); } },
+        h('label', { class: 'f' }, 'Login', h('input', { name: 'login', required: true, autocomplete: 'username', autocapitalize: 'none' })),
+        h('label', { class: 'f' }, 'Hasło', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })),
+        h('button', { class: 'btn primary', type: 'submit' }, 'Zaloguj')));
+    return;
+  }
+  sheet('Panel administratora',
+    h('div', { class: 'pick' },
+      h('button', { type: 'button', onclick: openDoctors }, h('span', { class: 'st' }, 'Lekarze, kolejność zastępstw, limity')),
+      h('button', { type: 'button', onclick: openRange }, h('span', { class: 'st' }, 'Ustaw status w zakresie dat (staż, urlop…)')),
+      h('button', { type: 'button', onclick: openTeamCode }, h('span', { class: 'st' }, 'Kod zespołu dla wniosków'))),
+    h('button', { class: 'btn danger', type: 'button', onclick: () => guard(async () => { await api.signOut(); $sheet.close(); toast('Wylogowano'); }) }, 'Wyloguj'));
+}
+
+function openDoctors() {
+  const sorted = [...db.doctors].sort((a, b) => (a.hierarchy_pos ?? 99) - (b.hierarchy_pos ?? 99) || a.sort_order - b.sort_order);
+  sheet('Lekarze',
+    h('p', { class: 'muted' }, 'Numer w nawiasie to kolejność zastępstw. Dla nowych rezydentów (NR1, NR2) zmień inicjały i nazwisko, gdy poznasz osoby.'),
+    h('div', { class: 'pick' }, sorted.map(d => h('button', { type: 'button', onclick: () => editDoctor(d) },
+      tag(d), h('span', { class: 'st' }, `${d.name}${d.hierarchy_pos ? ` (${d.hierarchy_pos})` : ''}${d.active ? '' : ' · nieaktywny'}`)))),
+    h('button', { class: 'btn primary', type: 'button', onclick: () => editDoctor({ initials: '', name: '', color_bg: '#DAE9F8', color_fg: '#0E2841', is_resident: true, hierarchy_pos: null, active: true, sort_order: db.doctors.length + 1 }) }, 'Dodaj lekarza'),
+    h('button', { class: 'btn', type: 'button', onclick: openAdmin }, '‹ Wstecz'));
+}
+
+function editDoctor(d) {
+  const q = db.quotas.get(d.id) || { program_morning: 0, program_afternoon: 0, claimed_morning: 0, claimed_afternoon: 0 };
+  const advs = db.adjustments.filter(a => a.doctor_id === d.id);
+  const f = (label, attrs) => h('label', { class: 'f' }, label, h('input', attrs));
+  sheet(d.id ? `Edycja: ${d.initials}` : 'Nowy lekarz',
+    h('form', { class: 'form', onsubmit: e => { e.preventDefault(); guard(async () => {
+      const x = new FormData(e.target), pos = x.get('pos');
+      const saved = await api.saveDoctor({ ...(d.id ? { id: d.id } : {}), initials: x.get('ini').trim().toUpperCase(), name: x.get('name').trim(),
+        color_bg: x.get('bg'), color_fg: x.get('fg'), is_resident: x.get('res') === 'on', hierarchy_pos: pos ? Number(pos) : null, active: x.get('act') === 'on', sort_order: d.sort_order });
+      if (x.get('res') === 'on') await api.saveQuota({ doctor_id: saved.id, program_morning: +x.get('pm') || 0, program_afternoon: +x.get('pa') || 0, claimed_morning: +x.get('cm') || 0, claimed_afternoon: +x.get('ca') || 0 });
+      toast('Zapisano'); refreshMeButton(); render(); openDoctors();
+    }); } },
+      f('Inicjały', { name: 'ini', value: d.initials, required: true, maxlength: 6 }),
+      f('Imię i nazwisko', { name: 'name', value: d.name, required: true }),
+      h('div', { class: 'inline' }, f('Tło', { name: 'bg', type: 'color', value: d.color_bg }), f('Napis', { name: 'fg', type: 'color', value: d.color_fg })),
+      f('Kolejność zastępstw (puste = poza listą)', { name: 'pos', type: 'number', min: 1, value: d.hierarchy_pos ?? '' }),
+      h('label', { class: 'inline' }, h('input', { type: 'checkbox', name: 'res', checked: d.is_resident }), 'Rezydent (limity zmian)'),
+      h('label', { class: 'inline' }, h('input', { type: 'checkbox', name: 'act', checked: d.active }), 'Aktywny'),
+      h('div', { class: 'inline' }, f('Program: rano', { name: 'pm', type: 'number', value: q.program_morning }), f('Program: pop.', { name: 'pa', type: 'number', value: q.program_afternoon })),
+      h('div', { class: 'inline' }, f('Do odbioru: rano', { name: 'cm', type: 'number', value: q.claimed_morning }), f('Do odbioru: pop.', { name: 'ca', type: 'number', value: q.claimed_afternoon })),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Zapisz')),
+    d.id && h('div', { class: 'cardx' }, h('h3', null, 'Korekty (odejmowane z puli)'),
+      advs.map(a => h('div', { class: 'inline' }, h('span', { style: { flex: 1 } }, `${a.year}${a.month ? '/' + a.month : ''}: R ${a.morning}, P ${a.afternoon} ${a.note || ''}`),
+        h('button', { class: 'btn small danger', type: 'button', onclick: () => guard(async () => { await api.deleteAdjustment(a.id); editDoctor(d); }) }, 'Usuń'))),
+      h('form', { class: 'inline', onsubmit: e => { e.preventDefault(); guard(async () => {
+        const x = new FormData(e.target);
+        await api.addAdjustment({ doctor_id: d.id, year: +x.get('y'), month: null, morning: +x.get('m') || 0, afternoon: +x.get('a') || 0, note: x.get('n') });
+        editDoctor(d);
+      }); } },
+        h('input', { name: 'y', type: 'number', value: now.getFullYear(), style: { width: '90px' }, 'aria-label': 'Rok' }),
+        h('input', { name: 'm', type: 'number', placeholder: 'rano', style: { width: '80px' }, 'aria-label': 'Rano' }),
+        h('input', { name: 'a', type: 'number', placeholder: 'pop.', style: { width: '80px' }, 'aria-label': 'Popołudnie' }),
+        h('input', { name: 'n', placeholder: 'notatka', style: { flex: 1, minWidth: '100px' } }),
+        h('button', { class: 'btn small', type: 'submit' }, 'Dodaj'))),
+    h('button', { class: 'btn', type: 'button', onclick: openDoctors }, '‹ Wstecz'));
+}
+
+function openRange() {
+  sheet('Status w zakresie dat',
+    h('form', { class: 'form', onsubmit: e => { e.preventDefault(); guard(async () => {
+      const x = new FormData(e.target), from = x.get('from'), to = x.get('to') || from, type = x.get('type');
+      const dates = await workdaysBetween(from, to);
+      if (!confirm(`${type === '__clear' ? 'Wyczyścić status' : `Wpisać "${type}"`} w ${dates.length} dni roboczych?`)) return;
+      await api.setAbsences(Number(x.get('doctor')), dates, type === '__clear' ? null : type, x.get('note') || null);
+      toast('Zapisano'); render(); $sheet.close();
+    }); } },
+      h('label', { class: 'f' }, 'Lekarz', h('select', { name: 'doctor', required: true }, activeDoctors().map(d => h('option', { value: d.id }, `${d.initials} · ${d.name}`)))),
+      h('label', { class: 'f' }, 'Status', h('select', { name: 'type' }, ABSENCE_TYPES.map(t => h('option', { value: t }, t)), h('option', { value: '__clear' }, '(usuń status)'))),
+      h('div', { class: 'inline' },
+        h('label', { class: 'f', style: { flex: 1 } }, 'Od', h('input', { type: 'date', name: 'from', required: true })),
+        h('label', { class: 'f', style: { flex: 1 } }, 'Do', h('input', { type: 'date', name: 'to' }))),
+      h('label', { class: 'f' }, 'Notatka (np. miejsce stażu)', h('input', { name: 'note', maxlength: 100 })),
+      h('p', { class: 'muted' }, 'Weekendy i święta są pomijane.'),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Zapisz')),
+    h('button', { class: 'btn', type: 'button', onclick: openAdmin }, '‹ Wstecz'));
+}
+
+async function openTeamCode() {
+  const cur = await api.getSetting('team_code');
+  sheet('Kod zespołu',
+    h('p', { class: 'muted' }, 'Lekarze wpisują ten kod w formularzu wniosków. Podaj go im osobiście; zmiana kodu blokuje stare kopie.'),
+    h('form', { class: 'form', onsubmit: e => { e.preventDefault(); guard(async () => { await api.putSetting('team_code', new FormData(e.target).get('code').trim()); toast('Zapisano kod'); openAdmin(); }); } },
+      h('label', { class: 'f' }, 'Kod', h('input', { name: 'code', value: cur, required: true, minlength: 4 })),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Zapisz')),
+    h('button', { class: 'btn', type: 'button', onclick: openAdmin }, '‹ Wstecz'));
+}
+
+/* ---------- router ---------- */
+function refreshBadge() {
+  const b = document.getElementById('reqBadge');
+  b.hidden = !(state.admin && state.pending); b.textContent = state.pending;
+}
+async function render() {
+  const route = (location.hash.replace(/^#\/?/, '') || 'month').split('/')[0];
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === (route === '' ? 'month' : route)));
+  document.getElementById('adminBtn').classList.toggle('on', state.admin);
+  await guard(async () => {
+    if (route === 'me') await viewMe();
+    else if (route === 'summary') await viewSummary();
+    else if (route === 'requests') await viewRequests();
+    else await viewMonth();
+  });
+}
+
+async function init() {
+  $view.replaceChildren(loading());
+  document.getElementById('meBtn').addEventListener('click', openMePicker);
+  document.getElementById('adminBtn').addEventListener('click', openAdmin);
+  window.addEventListener('hashchange', render);
+  await guard(api.loadBase);
+  if (state.me && !db.byId.has(state.me)) state.me = null;
+  refreshMeButton();
+  state.admin = await api.isAdmin();
+  api.onAuth(async on => { state.admin = on; if (on) { try { state.pending = (await api.listRequests()).filter(r => r.status === 'pending').length; } catch { /* ignoruj */ } } else state.pending = 0; refreshBadge(); render(); });
+  if (state.admin) { try { state.pending = (await api.listRequests()).filter(r => r.status === 'pending').length; refreshBadge(); } catch { /* ignoruj */ } }
+  await render();
+}
+init();
