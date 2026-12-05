@@ -151,7 +151,7 @@ async function viewYear() {
       cells.push(c);
     }
     return h('section', { class: 'ymonth', style: { '--cols': cols } },
-      h('button', { class: 'ymh', type: 'button', onclick: () => { state.month = m; location.hash = '#/'; render(); } }, MONTHS[i]),
+      h('button', { class: 'ymh', type: 'button', onclick: () => { state.month = m; if (location.hash === '#/month') render(); else location.hash = '#/month'; } }, MONTHS[i]),
       h('div', { class: 'ygrid' }, WEEKDAYS.slice(0, cols).map(w => h('div', { class: 'ywd' }, w)), cells));
   });
   mount(
@@ -459,15 +459,15 @@ function refreshBadge() {
   b.hidden = !(state.admin && state.pending); b.textContent = state.pending;
 }
 async function render() {
-  const route = (location.hash.replace(/^#\/?/, '') || 'month').split('/')[0];
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === (route === '' ? 'month' : route)));
+  const route = (location.hash.replace(/^#\/?/, '') || 'year').split('/')[0];
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === route));
   document.getElementById('adminBtn').classList.toggle('on', state.admin);
   await guard(async () => {
-    if (route === 'year') await viewYear();
+    if (route === 'month') await viewMonth();
     else if (route === 'me') await viewMe();
     else if (route === 'summary') await viewSummary();
     else if (route === 'requests') await viewRequests();
-    else await viewMonth();
+    else await viewYear();
   });
 }
 
