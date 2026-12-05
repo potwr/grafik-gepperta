@@ -7,7 +7,7 @@ const now = new Date();
 const state = {
   me: Number(store.get('me')) || null,
   year: now.getFullYear(), month: now.getMonth() + 1,
-  onlyMine: false, admin: false, summaryYear: now.getFullYear(), summaryDoctor: null, pending: 0,
+  onlyMine: false, yearDoctor: 'all', admin: false, summaryYear: now.getFullYear(), summaryDoctor: null, pending: 0,
 };
 const $view = document.getElementById('view');
 const $sheet = document.getElementById('sheet');
@@ -105,6 +105,67 @@ async function viewMonth() {
     dates.length ? h('div', { class: 'days' }, dates.map(dayCard)) : h('div', { class: 'empty' }, 'Brak Twoich zmian w tym miesiącu.'));
   const today = $view.querySelector('.day.today');
   if (today && !viewMonth.scrolled) { viewMonth.scrolled = true; today.scrollIntoView({ block: 'center' }); }
+}
+
+/* ---------- widok roczny ---------- */
+const WEEKDAYS = ['Pn', 'Wt', 'Śr', 'Czw', 'Pt', 'Sb', 'Nd'];
+const absShort = t => ({ 'Odbiór dnia wolnego': 'Odb', 'ZUS ZLA': 'ZLA', 'Blokada': 'Blok' }[t] || t.slice(0, 4));
+
+function yearDay(date, docId) {
+  const n = +date.slice(8), notes = dayNotes(date), ds = dayShifts(date);
+  const cls = ['ycell', isWeekend(date) && 'weekend', notes.holiday && 'holiday', date === todayIso() && 'today'].filter(Boolean).join(' ');
+  const attrs = { class: cls, type: 'button', onclick: () => openDay(date) };
+  if (docId) {
+    const doc = db.byId.get(docId), w = whereIs(docId, date);
+    const parts = [];
+    for (const s of w.shifts) parts.push(h('span', { class: 'chipy', style: { background: doc.color_bg, color: doc.color_fg } }, `${s.slot === 'morning' ? 'R' : 'P'}${s.room}`));
+    if (w.absence) parts.push(h('span', { class: 'chipy off' }, absShort(w.absence.type)));
+    const label = [...w.shifts.map(s => `${SLOT_LABEL[s.slot]} gabinet ${s.room}`), w.absence?.type].filter(Boolean).join(', ');
+    return h('button', { ...attrs, 'aria-label': `${longDate(date)}: ${label || 'brak wpisu'}` }, h('span', { class: 'yn' }, n), h('span', { class: 'ychips' }, parts));
+  }
+  const pips = slot => h('span', { class: 'pips' }, ds[slot].map(id => {
+    const d = id != null ? db.byId.get(id) : null;
+    return h('i', { class: d ? 'pip on' : 'pip', style: d ? { background: d.color_bg, borderColor: d.color_fg } : null });
+  }));
+  const filled = ['morning', 'afternoon'].map(s => ds[s].filter(x => x != null).length);
+  return h('button', { ...attrs, 'aria-label': `${longDate(date)}: rano ${filled[0]} z 3, popołudnie ${filled[1]} z 3` },
+    h('span', { class: 'yn' }, n), notes.holiday || filled[0] + filled[1] ? [pips('morning'), pips('afternoon')] : null);
+}
+
+async function viewYear() {
+  $view.replaceChildren(loading());
+  const year = state.year;
+  await api.loadYear(year);
+  const docId = state.yearDoctor === 'all' ? null : Number(state.yearDoctor);
+  const showWeekend = [...db.shifts].some(([d, day]) => d.startsWith(String(year)) && isWeekend(d) && [...day.morning, ...day.afternoon].some(x => x != null));
+  const cols = showWeekend ? 7 : 5;
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const m = i + 1, n = daysInMonth(year, m), cells = [];
+    for (let d = 1; d <= n; d++) {
+      const date = iso(year, m, d), col = (parseIso(date).getDay() + 6) % 7;
+      if (col >= cols) continue;
+      const c = yearDay(date, docId);
+      if (!cells.length) c.style.gridColumnStart = col + 1;
+      cells.push(c);
+    }
+    return h('section', { class: 'ymonth', style: { '--cols': cols } },
+      h('button', { class: 'ymh', type: 'button', onclick: () => { state.month = m; location.hash = '#/'; render(); } }, MONTHS[i]),
+      h('div', { class: 'ygrid' }, WEEKDAYS.slice(0, cols).map(w => h('div', { class: 'ywd' }, w)), cells));
+  });
+  $view.replaceChildren(
+    h('div', { class: 'bar' },
+      h('button', { class: 'btn', type: 'button', onclick: () => { state.year--; render(); }, 'aria-label': 'Poprzedni rok' }, '‹'),
+      h('h2', null, String(year)),
+      h('button', { class: 'btn', type: 'button', onclick: () => { state.year++; render(); }, 'aria-label': 'Następny rok' }, '›')),
+    h('div', { class: 'bar' },
+      h('label', { class: 'f', style: { flex: 1 } }, 'Pokaż',
+        h('select', { onchange: e => { state.yearDoctor = e.target.value; render(); } },
+          h('option', { value: 'all', selected: !docId }, 'Wszyscy: obsadzone zmiany'),
+          activeDoctors().map(d => h('option', { value: d.id, selected: d.id === docId }, `${d.initials} · ${d.name}`))))),
+    h('p', { class: 'muted ylegend' }, docId
+      ? 'R = rano, P = popołudnie, cyfra = gabinet. Inne napisy to status (staż, urlop…).'
+      : 'Góra: zmiana rano, dół: popołudnie. Kolorowa kropka = obsadzone miejsce w gabinecie (kolor lekarza), pusta = wolne.'),
+    h('div', { class: 'ymonths' }, months));
 }
 
 /* ---------- szczegóły dnia ---------- */
@@ -400,7 +461,8 @@ async function render() {
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === (route === '' ? 'month' : route)));
   document.getElementById('adminBtn').classList.toggle('on', state.admin);
   await guard(async () => {
-    if (route === 'me') await viewMe();
+    if (route === 'year') await viewYear();
+    else if (route === 'me') await viewMe();
     else if (route === 'summary') await viewSummary();
     else if (route === 'requests') await viewRequests();
     else await viewMonth();
