@@ -126,10 +126,13 @@ function openCopyRange(date) {
       await api.copyDay(src, dates);
       $sheet.close(); await rerender(); toast(`Skopiowano na ${dates.length} dni`);
     }); } },
-      h('label', { class: 'f' }, 'Kopiuj z dnia', h('input', { type: 'date', name: 'src', required: true, value: date })),
+      h('label', { class: 'f' }, 'Kopiuj z dnia', h('input', { type: 'date', name: 'src', required: true, value: date,
+        // domyślnie: od = do = następny dzień po źródle
+        onchange: e => { const f = e.target.form, next = e.target.value && addDays(e.target.value, 1); if (next) f.from.value = f.to.value = next; } })),
       h('div', { class: 'inline' },
-        h('label', { class: 'f', style: { flex: 1 } }, 'Na dni od', h('input', { type: 'date', name: 'from', required: true, value: addDays(date, 1) })),
-        h('label', { class: 'f', style: { flex: 1 } }, 'do', h('input', { type: 'date', name: 'to' }))),
+        h('label', { class: 'f', style: { flex: 1 } }, 'Na dni od', h('input', { type: 'date', name: 'from', required: true, value: addDays(date, 1),
+          onchange: e => { const f = e.target.form; if (e.target.value && (!f.to.value || f.to.value < e.target.value)) f.to.value = e.target.value; } })),
+        h('label', { class: 'f', style: { flex: 1 } }, 'do', h('input', { type: 'date', name: 'to', value: addDays(date, 1) }))),
       h('p', { class: 'muted' }, 'Weekendy i święta są pomijane. Obsada w dniach docelowych zostanie zastąpiona.'),
       h('button', { class: 'btn primary', type: 'submit' }, 'Kopiuj')),
     h('button', { class: 'btn', type: 'button', onclick: () => openDay(date) }, '‹ Wstecz'));
