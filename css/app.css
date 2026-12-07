@@ -96,6 +96,7 @@ main[data-route="year"] { max-width: none; }
 .day-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .dnum { font-size: 1.4rem; font-weight: 800; line-height: 1; min-width: 1.6ch; }
 .dow { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: .78rem; }
+.hol .pickup { display: block; color: var(--text); font-weight: 800; text-transform: none; }
 .hol { margin-left: auto; font-size: .72rem; font-weight: 700; color: var(--danger); text-align: right; text-transform: uppercase; }
 .grid { display: grid; grid-template-columns: 4.6ch repeat(3, 1fr); gap: 4px; align-items: stretch; }
 .grid .hd { font-size: .68rem; color: var(--muted); text-align: center; font-weight: 700; white-space: nowrap; }
@@ -103,7 +104,13 @@ main[data-route="year"] { max-width: none; }
 .cell { min-height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; letter-spacing: .02em; background: var(--surface-2); color: var(--muted); border: 0; padding: 0 2px; }
 .cell.empty-cell { background: transparent; border: 0; }
 .cell.me { box-shadow: inset 0 0 0 2px var(--text); }
-.cell.gone { opacity: .55; text-decoration: line-through; }
+/* kolizja: lekarz w grafiku, ale ma tego dnia inny status (staż, urlop…) — czerwony narożnik jak komentarz w Excelu */
+.cell.clash, .ini.clash, .chipy.clash { position: relative; }
+.clash::before, .clash::after { content: ''; position: absolute; top: 0; right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); border-top-right-radius: inherit; }
+.clash::before { width: 17px; height: 17px; background: #fff; }
+.clash::after { width: 14px; height: 14px; background: #dc2626; }
+.ini.clash::before, .chipy.clash::before { width: 10px; height: 10px; }
+.ini.clash::after, .chipy.clash::after { width: 8px; height: 8px; }
 .cell.editable { cursor: pointer; }
 .cell.editable.empty-cell { border: 1px solid var(--line); color: var(--accent); }
 .note { margin-top: 6px; font-size: .85rem; color: var(--text); background: var(--warn-soft); border-radius: 8px; padding: 4px 8px; }

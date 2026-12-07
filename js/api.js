@@ -1,5 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from './config.js';
+import { plHoliday, parseIso } from './util.js';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -57,7 +58,15 @@ export async function loadYear(year) {
 const emptyDay = () => ({ morning: [null, null, null], afternoon: [null, null, null] });
 export const dayShifts = date => db.shifts.get(date) || emptyDay();
 export const dayAbsences = date => db.absences.get(date) || new Map();
-export const dayNotes = date => db.notes.get(date) || {};
+/**
+ * Notatki dnia. Święto ustawowe (wyliczane w util.js) ma pierwszeństwo przed wpisem z bazy,
+ * więc nazwa jest zawsze poprawna. `pickup`: święto w sobotę, za które przysługuje dzień do odbioru.
+ */
+export const dayNotes = date => {
+  const n = db.notes.get(date) || {}, name = plHoliday(date);
+  if (!name) return n;
+  return { ...n, holiday: name, pickup: parseIso(date).getDay() === 6 };
+};
 
 function putShift(date, slot, room, doctorId) {
   if (!db.shifts.has(date)) db.shifts.set(date, emptyDay());
@@ -220,7 +229,7 @@ export function whereIs(doctorId, date) {
   return { shifts, absence: dayAbsences(date).get(doctorId) || null };
 }
 
-/** Zastępca: następny na liście hierarchii (cyklicznie), który tego dnia nie jest nieobecny. */
+/** Zastępca: następny na liście hierarchii (cyklicznie), który tego dnia nie jest nieobecny ani nie pracuje (na żadnej zmianie). */
 export function substituteFor(doctorId, date, slot) {
   const list = db.doctors.filter(d => d.active && d.hierarchy_pos != null).sort((a, b) => a.hierarchy_pos - b.hierarchy_pos);
   const i = list.findIndex(d => d.id === doctorId);
@@ -229,7 +238,7 @@ export function substituteFor(doctorId, date, slot) {
   for (let step = 1; step < list.length; step++) {
     const c = list[(i + step) % list.length];
     if (dayAbsences(date).has(c.id)) continue;
-    if (slot && day[slot].includes(c.id)) continue; // już pracuje na tej zmianie
+    if (day.morning.includes(c.id) || day.afternoon.includes(c.id)) continue; // tego dnia już pracuje
     return c;
   }
   return null;

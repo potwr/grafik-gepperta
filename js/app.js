@@ -167,12 +167,12 @@ function initDragDrop() {
 function cell(date, slot, room, { editable = false } = {}) {
   const id = dayShifts(date)[slot][room - 1], doc = id != null ? db.byId.get(id) : null;
   const abs = doc && dayAbsences(date).get(doc.id);
-  const cls = ['cell', !doc && 'empty-cell', doc && doc.id === state.me && 'me', abs && 'gone', editable && 'editable'].filter(Boolean).join(' ');
+  const cls = ['cell', !doc && 'empty-cell', doc && doc.id === state.me && 'me', abs && 'clash', editable && 'editable'].filter(Boolean).join(' ');
   const el = h(editable ? 'button' : 'div', {
     class: cls, type: editable ? 'button' : null,
     style: doc ? { background: doc.color_bg, color: doc.color_fg } : null,
-    title: doc ? `${doc.name} · ${SLOT_LABEL[slot]} · Gabinet ${room}${abs ? ` (${abs.type})` : ''}` : (editable ? 'Dodaj lekarza' : null),
-    'aria-label': doc ? `${doc.name}, ${SLOT_LABEL[slot]}, gabinet ${room}` : `Wolne, ${SLOT_LABEL[slot]}, gabinet ${room}`,
+    title: doc ? `${doc.name} · ${SLOT_LABEL[slot]} · Gabinet ${room}${abs ? ` · kolizja: ${abs.type}` : ''}` : (editable ? 'Dodaj lekarza' : null),
+    'aria-label': doc ? `${doc.name}, ${SLOT_LABEL[slot]}, gabinet ${room}${abs ? `, kolizja: ${abs.type}` : ''}` : `Wolne, ${SLOT_LABEL[slot]}, gabinet ${room}`,
   }, doc ? doc.initials : (editable ? '+' : ''));
   if (editable) el.addEventListener('click', () => pickDoctor(date, slot, room));
   return el;
@@ -197,7 +197,7 @@ function dayCard(date) {
     'aria-label': `Szczegóły dnia ${longDate(date)}`,
   },
     h('div', { class: 'day-head' }, h('span', { class: 'dnum' }, d.getDate()), h('span', { class: 'dow' }, DOW_SHORT[d.getDay()]),
-      notes.holiday ? h('span', { class: 'hol', title: notes.holiday }, notes.holiday) : compact && !isWeekend(date) && h('span', { class: 'none' }, 'brak zmian')),
+      notes.holiday ? h('span', { class: 'hol', title: notes.holiday }, notes.holiday, notes.pickup && h('b', { class: 'pickup' }, 'Do odbioru')) : compact && !isWeekend(date) && h('span', { class: 'none' }, 'brak zmian')),
     !compact && gridFor(date),
     notes.comment && h('div', { class: 'note' }, notes.comment),
     mine && h('div', { class: 'mystatus' }, `Ty: ${mine.type}`));
@@ -257,14 +257,15 @@ function yearDay(date, docId) {
   if (docId) {
     const doc = db.byId.get(docId), w = whereIs(docId, date);
     const parts = [];
-    for (const s of w.shifts) parts.push(h('span', { class: 'chipy', style: { background: doc.color_bg, color: doc.color_fg } }, `${s.slot === 'morning' ? 'R' : 'P'}${s.room}`));
+    for (const s of w.shifts) parts.push(h('span', { class: 'chipy' + (w.absence ? ' clash' : ''), style: { background: doc.color_bg, color: doc.color_fg } }, `${s.slot === 'morning' ? 'R' : 'P'}${s.room}`));
     if (w.absence) parts.push(h('span', { class: 'chipy off' }, absShort(w.absence.type)));
     const label = [...w.shifts.map(s => `${SLOT_LABEL[s.slot]} gabinet ${s.room}`), w.absence?.type].filter(Boolean).join(', ');
     return h('button', { ...attrs, 'aria-label': `${longDate(date)}${notes.holiday ? ` (${notes.holiday})` : ''}: ${label || 'brak wpisu'}` }, h('span', { class: 'yn' }, n), notes.holiday && h('span', { class: 'yhol' }, notes.holiday), h('span', { class: 'ychips' }, parts));
   }
   const pips = slot => h('span', { class: 'pips' }, ds[slot].map(id => {
     const d = id != null ? db.byId.get(id) : null;
-    return h('i', { class: d ? 'ini' : 'ini none', style: d ? { background: d.color_bg, color: d.color_fg } : null }, d ? d.initials : '');
+    const abs = d && dayAbsences(date).get(d.id);
+    return h('i', { class: d ? 'ini' + (abs ? ' clash' : '') : 'ini none', style: d ? { background: d.color_bg, color: d.color_fg } : null, title: abs ? `${d.initials}: kolizja (${abs.type})` : null }, d ? d.initials : '');
   }));
   const filled = ['morning', 'afternoon'].map(s => ds[s].filter(x => x != null).length);
   return h('button', { ...attrs, draggable: canDrag() && filled[0] + filled[1] ? 'true' : null, 'aria-label': `${longDate(date)}${notes.holiday ? ` (${notes.holiday})` : ''}: rano ${filled[0]} z 3, popołudnie ${filled[1]} z 3` },
@@ -357,7 +358,7 @@ function openDay(date) {
       select);
   });
   sheet(longDate(date),
-    notes.holiday && h('div', { class: 'banner warn' }, notes.holiday),
+    notes.holiday && h('div', { class: 'banner warn' }, notes.pickup ? `${notes.holiday} · święto w sobotę, dzień do odbioru` : notes.holiday),
     gridFor(date, { editable: admin }),
     admin
       ? h('label', { class: 'f' }, 'Komentarz dnia', h('input', { type: 'text', value: notes.comment || '', maxlength: 200,
